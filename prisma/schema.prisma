@@ -1,0 +1,277 @@
+// The 1600 data model.
+// Everything is relational, so editing a writer, category or edition name
+// automatically updates every article that references it ("retroactive" edits).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------- Admin users ----------
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime @default(now())
+}
+
+// ---------- Media ----------
+
+model Media {
+  id        String   @id @default(cuid())
+  url       String
+  mime      String // image/png | image/jpeg
+  width     Int?
+  height    Int?
+  alt       String   @default("")
+  createdAt DateTime @default(now())
+
+  articles     Article[]
+  writers      Writer[]
+  logoSettings SiteSettings[]
+}
+
+// ---------- Taxonomy ----------
+
+enum Season {
+  FALL
+  WINTER
+  SPRING
+  SUMMER
+}
+
+model Edition {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  season    Season
+  year      Int
+  label     String // e.g. "Winter 2025" – editable display label
+  sortOrder Int      @default(0) // higher = newer; used for "latest edition"
+  createdAt DateTime @default(now())
+
+  articles Article[]
+
+  @@unique([season, year])
+}
+
+enum CategoryType {
+  STANDARD
+  GAMES
+}
+
+model Category {
+  id          String       @id @default(cuid())
+  name        String
+  slug        String       @unique
+  description String       @default("")
+  type        CategoryType @default(STANDARD)
+  showInNav   Boolean      @default(true)
+  sortOrder   Int          @default(0)
+  parentId    String?
+  parent      Category?    @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children    Category[]   @relation("CategoryTree")
+  createdAt   DateTime     @default(now())
+
+  articles ArticleCategory[]
+}
+
+model Writer {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  bio       String   @default("") // shown on the writer's page; editable in admin
+  photoId   String?
+  photo     Media?   @relation(fields: [photoId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+
+  articles ArticleWriter[]
+}
+
+// ---------- Articles ----------
+
+enum ArticleStatus {
+  DRAFT
+  PUBLISHED
+}
+
+model Article {
+  id               String        @id @default(cuid())
+  slug             String        @unique
+  title            String
+  subtitle         String        @default("")
+  editionId        String?
+  edition          Edition?      @relation(fields: [editionId], references: [id], onDelete: SetNull)
+  imageId          String?
+  image            Media?        @relation(fields: [imageId], references: [id], onDelete: SetNull)
+  imageCaption     String        @default("")
+  imageAttribution String        @default("")
+  body             Json? // Tiptap document JSON
+  citations        Json? // Tiptap document JSON
+  embedHtml        String        @default("") // games: pasted embed code, rendered in a sandboxed iframe
+  customValues     Json          @default("{}") // { [FieldDefinition.key]: value }
+  status           ArticleStatus @default(DRAFT)
+  publishedAt      DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  writers    ArticleWriter[]
+  categories ArticleCategory[]
+
+  @@index([editionId])
+  @@index([status, publishedAt])
+}
+
+model ArticleWriter {
+  articleId String
+  writerId  String
+  position  Int     @default(0) // byline order
+  article   Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  writer    Writer  @relation(fields: [writerId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, writerId])
+  @@index([writerId])
+}
+
+model ArticleCategory {
+  articleId  String
+  categoryId String
+  position   Int      @default(0) // position 0 = primary category shown at top of article
+  article    Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, categoryId])
+  @@index([categoryId])
+}
+
+// Field definitions drive both the admin article form and the public article page.
+// Built-in fields are rows too (builtIn = true) so they can be reordered alongside custom ones.
+enum FieldType {
+  TEXT
+  LONGTEXT
+  RICHTEXT
+  IMAGE
+  URL
+  NUMBER
+  DATE
+  // types used only by built-in fields
+  WRITERS
+  EDITION
+  CATEGORIES
+  EMBED
+}
+
+model FieldDefinition {
+  id                String    @id @default(cuid())
+  key               String    @unique // built-ins: title, subtitle, writers, ... ; custom: custom_xxx
+  label             String
+  type              FieldType
+  builtIn           Boolean   @default(false)
+  required          Boolean   @default(false)
+  sortOrder         Int       @default(0)
+  showOnArticlePage Boolean   @default(true)
+  helpText          String    @default("")
+  createdAt         DateTime  @default(now())
+}
+
+// ---------- Site appearance ----------
+
+model SiteSettings {
+  id           String  @id @default("site") // singleton
+  siteName     String  @default("The 1600")
+  tagline      String  @default("")
+  logoId       String?
+  logo         Media?  @relation(fields: [logoId], references: [id], onDelete: SetNull)
+  colorPrimary String  @default("#111111") // headlines, nav text
+  colorAccent  String  @default("#8b1a1a") // category labels, links hover
+  colorBg      String  @default("#ffffff")
+  colorText    String  @default("#222222")
+  colorMuted   String  @default("#666666")
+  colorBorder  String  @default("#dddddd")
+  headingFont  String  @default("Playfair Display")
+  bodyFont     String  @default("Source Serif 4")
+  uiFont       String  @default("Inter") // nav, labels, bylines
+  footerText   String  @default("")
+}
+
+// ---------- Homepage ----------
+
+// Singleton holding the working draft and the live (published) layout.
+// Layout JSON shape: see src/lib/homepage/types.ts
+model HomepageLayout {
+  id          String    @id @default("home")
+  draft       Json      @default("{\"blocks\":[]}")
+  published   Json      @default("{\"blocks\":[]}")
+  publishedAt DateTime?
+  updatedAt   DateTime  @updatedAt
+}
+
+model HomepageSnapshot {
+  id        String   @id @default(cuid())
+  name      String
+  layout    Json
+  createdAt DateTime @default(now())
+}
+
+// ---------- Import pipeline ----------
+
+enum ImportKind {
+  FULL_EDITION
+  SINGLE
+}
+
+enum ImportStatus {
+  PENDING
+  PROCESSING
+  READY // parsed, awaiting review
+  DONE // drafts created
+  FAILED
+}
+
+model ImportJob {
+  id        String       @id @default(cuid())
+  kind      ImportKind
+  status    ImportStatus @default(PENDING)
+  editionId String?
+  error     String       @default("")
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  files ImportFile[]
+  items ImportItem[]
+}
+
+model ImportFile {
+  id        String    @id @default(cuid())
+  jobId     String
+  job       ImportJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  filename  String
+  mime      String
+  url       String // stored original
+  pageCount Int?
+  // extracted images: [{ id, page, url, width, height }]
+  images    Json      @default("[]")
+  // rendered page previews: [{ page, url }]
+  pages     Json      @default("[]")
+  status    ImportStatus @default(PENDING)
+  error     String    @default("")
+  createdAt DateTime  @default(now())
+}
+
+model ImportItem {
+  id        String    @id @default(cuid())
+  jobId     String
+  job       ImportJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  fileId    String?
+  sortOrder Int       @default(0)
+  source    String    @default("gemini") // gemini | heuristic | manual
+  // parsed fields (see src/lib/import/types.ts ParsedArticle)
+  data      Json
+  articleId String? // set once a draft article has been created
+  createdAt DateTime  @default(now())
+}

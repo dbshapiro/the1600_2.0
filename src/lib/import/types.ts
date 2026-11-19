@@ -29,6 +29,12 @@ export type ParsedArticle = {
   warnings: string[];
   /** Whether the manager has excluded this item from draft creation. */
   skip: boolean;
+  /** Edition chosen in review (defaults to the job's / parsed edition). */
+  editionId?: string | null;
+  /** A Media row uploaded in review instead of an extracted image (wins over imageId). */
+  mediaId?: string | null;
+  /** URL of mediaId, so the review screen can show it without another lookup. */
+  mediaUrl?: string | null;
 };
 
 export type ExtractedImage = {
@@ -37,9 +43,11 @@ export type ExtractedImage = {
   url: string;
   width: number;
   height: number;
+  /** Where the image sits on its page, in PDF points (absent for Word images). */
+  bbox?: { x: number; y: number; w: number; h: number };
 };
 
-export type PagePreview = { page: number; url: string };
+export type PagePreview = { page: number; url: string; width?: number; height?: number };
 
 export function emptyParsedArticle(partial: Partial<ParsedArticle> = {}): ParsedArticle {
   return {

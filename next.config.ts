@@ -8,6 +8,10 @@ const nextConfig: NextConfig = {
     // Server actions default to a 1 MB request body; article saves with long
     // bodies can exceed that.
     serverActions: { bodySizeLimit: "10mb" },
+    // Requests that pass through middleware are buffered and cut off at 10 MB
+    // by default, which breaks local uploads of full-edition PDFs (~15 MB) to
+    // /api/admin/import. (On Vercel, big files go straight to Blob instead.)
+    middlewareClientMaxBodySize: "60mb",
   },
 };
 

@@ -8,7 +8,12 @@ import { PrismaClient } from "@/generated/prisma/client";
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
 function createClient() {
-  const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
+  const url = process.env.DATABASE_URL ?? "";
+  // The local `prisma dev` server can't handle several connections sending
+  // queries at once (queries fail or come back empty). Locally, use a single
+  // connection; real Postgres (Neon etc.) gets a normal pool.
+  const isLocal = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
+  const adapter = new PrismaPg({ connectionString: url, ...(isLocal ? { max: 1 } : {}) });
   return new PrismaClient({ adapter });
 }
 

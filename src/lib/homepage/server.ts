@@ -1,0 +1,105 @@
+import "server-only";
+import { db } from "../db";
+import { articleInclude, type ArticleWithRelations } from "../queries";
+import { autoArrange, compactBlocks, frontPageOrder } from "./arrange";
+import { sanitizeLayout } from "./schema";
+import type { CardArticle, CardMap, HomepageBlock, HomepageLayoutData } from "./types";
+
+/** Convert a full article row into the small JSON shape a homepage card needs. */
+export function toCard(a: ArticleWithRelations): CardArticle {
+  const cat = a.categories[0]?.category;
+  return {
+    id: a.id,
+    slug: a.slug,
+    title: a.title,
+    subtitle: a.subtitle,
+    image: a.image ? { url: a.image.url, alt: a.image.alt, width: a.image.width, height: a.image.height } : null,
+    writers: a.writers.map((w) => ({ name: w.writer.name, slug: w.writer.slug })),
+    category: cat ? { name: cat.name, slug: cat.slug } : null,
+    edition: a.edition ? { id: a.edition.id, label: a.edition.label } : null,
+    publishedAt: a.publishedAt?.toISOString() ?? null,
+  };
+}
+
+/** Card data for the given article ids — PUBLISHED articles only. */
+export async function loadCards(ids: string[]): Promise<CardMap> {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return {};
+  const rows = await db.article.findMany({
+    where: { id: { in: unique }, status: "PUBLISHED" },
+    include: articleInclude,
+  });
+  return Object.fromEntries(rows.map((r) => [r.id, toCard(r)]));
+}
+
+export function articleIdsOf(blocks: readonly HomepageBlock[]) {
+  return blocks.flatMap((b) => (b.type === "article" ? [b.articleId] : []));
+}
+
+export type ResolvedLayout = { blocks: HomepageBlock[]; cards: CardMap };
+
+/**
+ * Prepare a stored layout for display: drop article blocks whose article is
+ * missing or unpublished, then float everything up so no holes remain.
+ */
+export async function resolveLayout(json: unknown): Promise<ResolvedLayout> {
+  const { blocks } = sanitizeLayout(json);
+  const cards = await loadCards(articleIdsOf(blocks));
+  const visible = blocks.filter((b) => b.type !== "article" || cards[b.articleId]);
+  return { blocks: compactBlocks(visible), cards };
+}
+
+/** Published articles of an edition, newest first, as cards. */
+export async function editionCards(editionId: string): Promise<CardArticle[]> {
+  const rows = await db.article.findMany({
+    where: { editionId, status: "PUBLISHED" },
+    include: articleInclude,
+    orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
+  });
+  return rows.map(toCard);
+}
+
+/** Arrange cards automatically (lead story with an image first). */
+export function arrangeCards(cards: CardArticle[], startY = 0): HomepageLayoutData {
+  const items = frontPageOrder(cards.map((c) => ({ articleId: c.id, hasImage: !!c.image })));
+  return { blocks: autoArrange(items, startY) };
+}
+
+/**
+ * Automatic front page used when nothing has been published in the builder:
+ * the newest edition that has published articles, or failing that the 13
+ * most recent published articles. Keeps the site from ever looking empty.
+ */
+export async function fallbackHomepage(): Promise<ResolvedLayout> {
+  const edition = await db.edition.findFirst({
+    where: { articles: { some: { status: "PUBLISHED" } } },
+    orderBy: [{ sortOrder: "desc" }, { createdAt: "desc" }],
+  });
+  const cards = edition
+    ? await editionCards(edition.id)
+    : (
+        await db.article.findMany({
+          where: { status: "PUBLISHED" },
+          include: articleInclude,
+          orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
+          take: 13,
+        })
+      ).map(toCard);
+  const layout = arrangeCards(cards);
+  return { blocks: layout.blocks, cards: Object.fromEntries(cards.map((c) => [c.id, c])) };
+}
+
+/** What the public homepage shows: the published layout, or the automatic fallback. */
+export async function getPublicHomepage(): Promise<ResolvedLayout> {
+  const row = await db.homepageLayout.findUnique({ where: { id: "home" } });
+  const resolved = await resolveLayout(row?.published);
+  // A layout with no live stories (never published, or every story since
+  // unpublished) would be a blank front page, so use the automatic one.
+  if (!resolved.blocks.some((b) => b.type === "article")) return fallbackHomepage();
+  return resolved;
+}
+
+/** Get (or create) the singleton layout row. */
+export function getLayoutRow() {
+  return db.homepageLayout.upsert({ where: { id: "home" }, update: {}, create: { id: "home" } });
+}

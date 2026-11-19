@@ -2,9 +2,30 @@
  * Homepage layout JSON (stored in HomepageLayout.draft / .published and
  * HomepageSnapshot.layout). Positions use a 12-column grid compatible with
  * react-grid-layout: x/w in columns, y/h in row units (ROW_HEIGHT px each).
+ *
+ * This file is imported by both server and client code, so keep it free of
+ * server-only imports.
  */
 export const GRID_COLUMNS = 12;
 export const ROW_HEIGHT = 40; // px per grid row unit
+
+/**
+ * Gap between grid items in px: [horizontal, vertical]. Vertical is 0 because
+ * stacked cards get their spacing from their own padding plus a thin rule,
+ * like a printed front page. The builder (react-grid-layout `margin`) and the
+ * public renderer (CSS grid `column-gap`/`row-gap`) both use these numbers, so
+ * the two stay pixel-identical.
+ */
+export const GRID_GAP_X = 24;
+export const GRID_GAP_Y = 0;
+
+/**
+ * Width in px of the homepage content area on a desktop screen (max-w-[1152px]
+ * minus 16px padding on each side). The builder draws its canvas at exactly
+ * this width (scaled down to fit the admin screen) so headlines wrap the same
+ * way they will on the live site.
+ */
+export const CANVAS_WIDTH = 1120;
 
 export type GridPos = { x: number; y: number; w: number; h: number };
 
@@ -13,7 +34,12 @@ export type ArticleCardShow = {
   subtitle: boolean;
   byline: boolean;
   image: boolean;
+  /** Small category label above the headline. Optional for older layouts (treated as true). */
+  kicker?: boolean;
 };
+
+export type CardSize = "sm" | "md" | "lg" | "xl";
+export type ImagePosition = "top" | "left" | "right";
 
 export type ArticleBlock = {
   id: string;
@@ -21,9 +47,9 @@ export type ArticleBlock = {
   articleId: string;
   show: ArticleCardShow;
   /** Visual emphasis of the headline. */
-  size?: "sm" | "md" | "lg" | "xl";
+  size?: CardSize;
   /** Where the image sits relative to the text. */
-  imagePosition?: "top" | "left" | "right";
+  imagePosition?: ImagePosition;
 } & GridPos;
 
 export type HeadingBlock = {
@@ -34,7 +60,9 @@ export type HeadingBlock = {
   href?: string;
 } & GridPos;
 
-export type DividerBlock = { id: string; type: "divider" } & GridPos;
+export type DividerStyle = "thin" | "thick" | "double";
+
+export type DividerBlock = { id: string; type: "divider"; style?: DividerStyle } & GridPos;
 
 export type TextBlock = { id: string; type: "text"; text: string } & GridPos;
 
@@ -42,7 +70,7 @@ export type HomepageBlock = ArticleBlock | HeadingBlock | DividerBlock | TextBlo
 
 export type HomepageLayoutData = { blocks: HomepageBlock[] };
 
-export const DEFAULT_SHOW: ArticleCardShow = { title: true, subtitle: true, byline: true, image: true };
+export const DEFAULT_SHOW: ArticleCardShow = { title: true, subtitle: true, byline: true, image: true, kicker: true };
 
 export function parseLayout(json: unknown): HomepageLayoutData {
   if (json && typeof json === "object" && Array.isArray((json as HomepageLayoutData).blocks)) {
@@ -50,3 +78,21 @@ export function parseLayout(json: unknown): HomepageLayoutData {
   }
   return { blocks: [] };
 }
+
+/**
+ * The slice of an article a homepage card needs. Plain JSON (dates as ISO
+ * strings) so it can be passed from server components to client components.
+ */
+export type CardArticle = {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string;
+  image: { url: string; alt: string; width: number | null; height: number | null } | null;
+  writers: { name: string; slug: string }[];
+  category: { name: string; slug: string } | null;
+  edition: { id: string; label: string } | null;
+  publishedAt: string | null;
+};
+
+export type CardMap = Record<string, CardArticle>;

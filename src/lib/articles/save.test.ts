@@ -1,0 +1,134 @@
+/**
+ * saveArticle() tests against a tiny in-memory stand-in for the Prisma client,
+ * so they run without a database. vi.mock swaps the real modules for fakes
+ * before save.ts imports them.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+type Row = Record<string, unknown> & { id: string };
+const state = {
+  articles: [] as Row[],
+  writers: [] as Row[],
+  categories: [] as Row[],
+  links: { writers: [] as Row[], categories: [] as Row[] },
+  defs: [] as Row[],
+};
+
+const DbNull = Symbol("DbNull");
+vi.mock("server-only", () => ({}));
+vi.mock("../../generated/prisma/client", () => ({ Prisma: { DbNull } }));
+vi.mock("../db", () => {
+  let n = 0;
+  const tx = {
+    fieldDefinition: { findMany: async () => state.defs },
+    article: {
+      findUnique: async ({ where }: { where: { id?: string; slug?: string } }) => {
+        const a = state.articles.find((r) => (where.id ? r.id === where.id : r.slug === where.slug));
+        if (!a) return null;
+        return {
+          ...a,
+          writers: state.links.writers.filter((l) => l.articleId === a.id),
+          categories: state.links.categories.filter((l) => l.articleId === a.id),
+        };
+      },
+      create: async ({ data }: { data: Record<string, unknown> }) => {
+        const row = { id: `a${++n}`, ...data };
+        state.articles.push(row);
+        return row;
+      },
+      update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+        const row = state.articles.find((r) => r.id === where.id)!;
+        Object.assign(row, data);
+        return row;
+      },
+    },
+    writer: { count: async ({ where }: { where: { id: { in: string[] } } }) => state.writers.filter((w) => where.id.in.includes(w.id)).length },
+    category: {
+      count: async ({ where }: { where: { id: { in: string[] } } }) => state.categories.filter((w) => where.id.in.includes(w.id)).length,
+    },
+    edition: { findUnique: async () => null },
+    media: { findUnique: async () => null },
+    articleWriter: linkModel("writers"),
+    articleCategory: linkModel("categories"),
+  };
+  function linkModel(k: "writers" | "categories") {
+    return {
+      deleteMany: async ({ where }: { where: { articleId: string } }) => {
+        state.links[k] = state.links[k].filter((l) => l.articleId !== where.articleId);
+      },
+      createMany: async ({ data }: { data: Row[] }) => {
+        state.links[k].push(...data.map((d) => ({ ...d, id: `${d.articleId}-${k}-${d.position}` })));
+      },
+    };
+  }
+  return { db: { $transaction: (fn: (t: typeof tx) => unknown) => fn(tx) } };
+});
+
+const { saveArticle } = await import("./save");
+
+const doc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Hi" }] }] };
+
+beforeEach(() => {
+  state.articles = [{ id: "existing", slug: "big-news", title: "Big News", status: "DRAFT", publishedAt: null, customValues: {} }];
+  state.writers = [{ id: "w1" }, { id: "w2" }];
+  state.categories = [{ id: "c1" }];
+  state.links = { writers: [], categories: [] };
+  state.defs = [
+    { id: "d1", key: "title", label: "Title", type: "TEXT", builtIn: true, required: true },
+    { id: "d2", key: "body", label: "Body", type: "RICHTEXT", builtIn: true, required: true },
+    { id: "d3", key: "custom_rating", label: "Rating", type: "NUMBER", builtIn: false, required: false },
+  ];
+});
+
+describe("saveArticle", () => {
+  it("rejects invalid payloads with field errors", async () => {
+    const r = await saveArticle({ title: "" });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors).toHaveProperty("title");
+  });
+
+  it("creates a draft with a unique slug from the title", async () => {
+    const r = await saveArticle({ title: "Big News!" });
+    expect(r.ok && r.article.slug).toBe("big-news-2");
+    expect(r.ok && r.created).toBe(true);
+  });
+
+  it("keeps its own slug on update (no -2 suffix against itself)", async () => {
+    const r = await saveArticle({ id: "existing", title: "Big News", slug: "big-news" });
+    expect(r.ok && r.article.slug).toBe("big-news");
+  });
+
+  it("refuses to publish without required fields", async () => {
+    const r = await saveArticle({ id: "existing", title: "Big News", status: "PUBLISHED" });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors).toHaveProperty("body");
+  });
+
+  it("sets publishedAt on first publish and keeps it after unpublish", async () => {
+    const r1 = await saveArticle({ id: "existing", title: "Big News", body: doc, status: "PUBLISHED" });
+    expect(r1.ok).toBe(true);
+    const first = state.articles[0].publishedAt as Date;
+    expect(first).toBeInstanceOf(Date);
+    await saveArticle({ id: "existing", title: "Big News", status: "DRAFT" });
+    expect(state.articles[0].publishedAt).toBe(first);
+    expect(state.articles[0].status).toBe("DRAFT");
+  });
+
+  it("stores ordered, de-duplicated writer links and coerced custom values", async () => {
+    const r = await saveArticle({ title: "New", writerIds: ["w2", "w1", "w2"], customValues: { custom_rating: "4", bogus: 1 } });
+    expect(r.ok).toBe(true);
+    const id = r.ok ? r.article.id : "";
+    const links = state.links.writers.filter((l) => l.articleId === id);
+    expect(links.map((l) => [l.writerId, l.position])).toEqual([
+      ["w2", 0],
+      ["w1", 1],
+    ]);
+    expect(state.articles.find((a) => a.id === id)!.customValues).toEqual({ custom_rating: 4 });
+    expect(state.articles.find((a) => a.id === id)!.body).toBe(DbNull);
+  });
+
+  it("fails when a referenced writer is gone", async () => {
+    const r = await saveArticle({ title: "New", writerIds: ["nope"] });
+    expect(r.ok).toBe(false);
+  });
+});

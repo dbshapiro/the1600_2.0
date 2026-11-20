@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { PROVIDERS } from "@/lib/ai/providers";
 
 type FileStatus = { id: string; filename: string; status: string; error: string };
 
@@ -11,7 +12,7 @@ type FileStatus = { id: string; filename: string; status: string; error: string 
  * When parsing finishes, router.refresh() re-renders the server page, which
  * then shows the review screen instead of this panel.
  */
-export function ProcessingPanel({ jobId, files: initialFiles, usesAi }: { jobId: string; files: FileStatus[]; usesAi: boolean }) {
+export function ProcessingPanel({ jobId, files: initialFiles, aiName }: { jobId: string; files: FileStatus[]; aiName: string | null }) {
   const router = useRouter();
   const [files, setFiles] = useState(initialFiles);
   const [error, setError] = useState<string | null>(null);
@@ -63,8 +64,8 @@ export function ProcessingPanel({ jobId, files: initialFiles, usesAi }: { jobId:
         </p>
       </div>
       <p className="text-sm text-neutral-600">
-        {usesAi
-          ? "Rendering page previews, pulling out photos and asking Gemini to split the articles. A full edition usually takes one to three minutes; rate limits can add a minute."
+        {aiName
+          ? `Rendering page previews, pulling out photos and asking ${aiName} to split the articles. A full edition usually takes one to three minutes${aiName === PROVIDERS.local.label ? " on cloud AI — a local model can take much longer" : "; rate limits can add a minute"}.`
           : "Rendering page previews, pulling out photos and splitting articles by layout. This takes a few seconds."}{" "}
         Keep this tab open.
       </p>

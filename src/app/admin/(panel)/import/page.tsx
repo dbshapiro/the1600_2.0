@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { geminiConfigured, geminiModel } from "@/lib/import/gemini";
+import { aiStatusForImport } from "@/lib/ai";
 import { ImportForms } from "./ImportForms";
 import { TOOL_ONLY_JOB_MARKER } from "@/lib/pdf-images/types";
 
@@ -34,6 +34,7 @@ export default async function ImportPage() {
       include: { files: { select: { filename: true } }, _count: { select: { items: true } } },
     }),
   ]);
+  const aiStatus = await aiStatusForImport();
   const editionLabel = new Map(editions.map((e) => [e.id, e.label]));
 
   return (
@@ -43,10 +44,11 @@ export default async function ImportPage() {
         <p className="text-sm text-neutral-600 mt-1">
           Upload a whole edition or individual articles. Everything is parsed into drafts you can review before anything is created.
         </p>
-        <p className="text-xs text-neutral-500 mt-2">
-          {geminiConfigured()
-            ? `Parsing uses Google Gemini (${geminiModel()}). On Gemini's free tier, Google may use uploaded content to improve its products.`
-            : "No Gemini API key is set, so files are parsed with layout rules only — expect to fix paragraph order and splits by hand."}
+        <p className={`text-xs mt-2 ${aiStatus.active ? "text-neutral-500" : "text-amber-800"}`}>
+          {aiStatus.text}{" "}
+          <Link href="/admin/settings/ai" className="underline hover:text-neutral-800">
+            AI settings
+          </Link>
         </p>
       </div>
 

@@ -312,3 +312,19 @@ model ContentFlag {
   @@index([importItemId])
   @@index([importJobId])
 }
+
+// ---------- AI provider settings ----------
+
+// Singleton edited in Admin → AI settings. Empty values fall back to env vars
+// (GEMINI_API_KEY, AI_PROVIDER, …); see src/lib/ai/config.ts.
+model AiSettings {
+  id        String   @id @default("ai")
+  // "gemini" | "anthropic" | "openai" | "local" | "none"; "" = follow AI_PROVIDER env
+  provider  String   @default("")
+  // { gemini: { model, apiKey, baseUrl, timeoutSec }, anthropic: {…}, … }
+  // Kept for every provider so switching back doesn't lose a key.
+  // apiKey values are AES-256-GCM encrypted (src/lib/ai/crypto.ts), never plain text.
+  providers Json     @default("{}")
+  updatedAt DateTime @updatedAt
+  updatedBy String   @default("")
+}

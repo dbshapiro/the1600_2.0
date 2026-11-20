@@ -79,8 +79,9 @@ export type ClearChannel = (x0: number, x1: number, y0: number, y1: number, minW
  * the stretched spaces between words ("with   learning   profiles"), so gap
  * width can't tell them apart. What can: a column gap is blank paper all the
  * way down, while a wide word space has ink right above and below it. So we
- * cut between two words only if some x-position between them has no ink
- * from ~3 lines above to ~3 lines below (see inkChannels()).
+ * cut between two words only if there's a blank strip between them running
+ * from the line above to ~3 lines below, or from ~3 lines above to the line
+ * below (see inkChannels()).
  */
 export function splitPageIntoColumns(rows: OcrLine[], clear: ClearChannel): Segment[] {
   const segments: Segment[] = [];
@@ -88,8 +89,13 @@ export function splitPageIntoColumns(rows: OcrLine[], clear: ClearChannel): Segm
     const words = [...row.words].sort((a, b) => a.x0 - b.x0);
     if (!words.length) continue;
     const h = row.rowHeight;
-    const top = Math.min(...words.map((w) => w.y0)) - h * 3;
-    const bottom = Math.max(...words.map((w) => w.y1)) + h * 3;
+    const rowTop = Math.min(...words.map((w) => w.y0));
+    const rowBottom = Math.max(...words.map((w) => w.y1));
+    // Look mostly downward OR mostly upward: a headline often has a full-width
+    // line above it (a dateline) but a clean column gap below, and a column's
+    // last line has the gap above it but maybe a full-width rule below.
+    const clearHere = (x0: number, x1: number, minWidth: number) =>
+      clear(x0, x1, rowTop - h, rowBottom + h * 3, minWidth) || clear(x0, x1, rowTop - h * 3, rowBottom + h, minWidth);
     let cur: OcrWord[] = [words[0]];
     const flush = () => {
       const chars = cur.reduce((n, w) => n + w.text.length, 0);
@@ -110,7 +116,7 @@ export function splitPageIntoColumns(rows: OcrLine[], clear: ClearChannel): Segm
       // A column gap is blank paper at least ~1/3 of the text height wide; thin
       // blank slivers between letters exist everywhere and don't count.
       const minWidth = Math.max(4, h * 0.35);
-      if (b.x0 - a.x1 > minWidth && clear(a.x1 + 1, b.x0 - 1, top, bottom, minWidth)) {
+      if (b.x0 - a.x1 > minWidth && clearHere(a.x1 + 1, b.x0 - 1, minWidth)) {
         flush();
         cur = [b];
       } else cur.push(b);

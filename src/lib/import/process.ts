@@ -5,7 +5,9 @@ import type { Prisma } from "@/generated/prisma/client";
 import { extractPdf } from "./pdf";
 import { bodyFontSize, combineAsSingle, layoutToParagraphs, parseLayout, type HeuristicResult } from "./heuristic";
 import { extractDocx, parseSingleArticleText } from "./docx";
-import { geminiConfigured, organizeWithGemini, type ParseContext } from "./gemini";
+import { getActiveAi } from "@/lib/ai";
+import { organizeWithAi, type ParseContext } from "@/lib/ai/organize";
+import { PROVIDERS } from "@/lib/ai/providers";
 import { buildFromPlan, localChecks, unitsFromLayouts, unitsFromParagraphs, type FlagDraft } from "./organize";
 import { replaceFlagsForFile } from "./flags";
 import { matchCategories, matchEdition } from "./match";
@@ -66,7 +68,9 @@ async function loadContext() {
     db.writer.findMany({ select: { id: true, name: true } }),
     db.edition.findMany({ select: { id: true, season: true, year: true, label: true } }),
   ]);
-  return { categories, writers, editions, gemini: { categories: categories.map((c) => c.name), writers: writers.map((w) => w.name) } as ParseContext };
+  // Read after the queries above, not alongside them (the local DB dislikes parallel connections).
+  const ai = await getActiveAi();
+  return { categories, writers, editions, ai, prompt: { categories: categories.map((c) => c.name), writers: writers.map((w) => w.name) } as ParseContext };
 }
 type Ctx = Awaited<ReturnType<typeof loadContext>>;
 
@@ -77,7 +81,9 @@ async function processFile(job: JobWithFiles, file: FileRow, ctx: Ctx) {
   let unplaced: FlagDraft[] = [];
   let editionText = "";
   let source = "heuristic";
-  let geminiError = "";
+  let aiError = "";
+  const ai = ctx.ai;
+  const aiName = ai ? PROVIDERS[ai.id].label : "";
   const pages: PagePreview[] = [];
   let pageCount: number | null = null;
 
@@ -92,20 +98,20 @@ async function processFile(job: JobWithFiles, file: FileRow, ctx: Ctx) {
     }
     const heur: HeuristicResult = parseLayout(ex.layouts);
 
-    // Step 2: Gemini organizes the numbered lines into articles.
-    if (geminiConfigured()) {
+    // Step 2: the configured AI (Gemini, Claude, OpenAI or a local model) organizes the numbered lines into articles.
+    if (ai) {
       try {
         const units = unitsFromLayouts(ex.layouts);
-        const plan = await organizeWithGemini(units, ctx.gemini, single ? "single" : "full");
+        const plan = await organizeWithAi(ai, units, ctx.prompt, single ? "single" : "full");
         const built = buildFromPlan(units, plan, { single, bodySize: bodyFontSize(ex.layouts) });
-        if (!built.articles.length) throw new Error("Gemini found no articles");
+        if (!built.articles.length) throw new Error(`${aiName} found no articles`);
         parsed = built.articles;
         unplaced = built.unplaced;
         editionText = built.editionText || heur.editionText;
-        source = "gemini";
+        source = ai.id;
       } catch (e) {
-        geminiError = (e as Error).message;
-        console.error("[import] gemini failed, falling back to layout rules:", geminiError);
+        aiError = (e as Error).message;
+        console.error(`[import] ${aiName} failed, falling back to layout rules:`, aiError);
       }
     }
     // Fallback: the font-size/position rules, no AI.
@@ -132,19 +138,19 @@ async function processFile(job: JobWithFiles, file: FileRow, ctx: Ctx) {
   } else if (file.mime === DOCX_MIME) {
     const ex = await extractDocx(data);
     pageCount = 1;
-    if (geminiConfigured() && ex.paragraphs.length) {
+    if (ai && ex.paragraphs.length) {
       try {
         const units = unitsFromParagraphs(ex.paragraphs, ex.headingIdx);
-        const plan = await organizeWithGemini(units, ctx.gemini, "single", { withPosition: false });
+        const plan = await organizeWithAi(ai, units, ctx.prompt, "single", { withPosition: false });
         const built = buildFromPlan(units, plan, { single: true, bodySize: 11 });
-        if (!built.articles.length) throw new Error("Gemini found no article");
+        if (!built.articles.length) throw new Error(`${aiName} found no article`);
         parsed = built.articles;
         unplaced = built.unplaced;
         editionText = built.editionText;
-        source = "gemini";
+        source = ai.id;
       } catch (e) {
-        geminiError = (e as Error).message;
-        console.error("[import] gemini failed on docx, using simple rules:", geminiError);
+        aiError = (e as Error).message;
+        console.error(`[import] ${aiName} failed on docx, using simple rules:`, aiError);
       }
     }
     if (source === "heuristic") {
@@ -155,8 +161,8 @@ async function processFile(job: JobWithFiles, file: FileRow, ctx: Ctx) {
     throw new Error("Unsupported file type");
   }
 
-  if (geminiError) {
-    for (const p of parsed) p.article.warnings.unshift(`AI organizing failed (${geminiError}); used the no-AI rules instead. You can retry with AI from the toolbar.`);
+  if (aiError) {
+    for (const p of parsed) p.article.warnings.unshift(`AI organizing via ${aiName} failed (${aiError}); used the no-AI rules instead. You can retry with AI from the toolbar.`);
   }
 
   // ImportFile.images belongs to the PDF image tool, so only touch pages here.

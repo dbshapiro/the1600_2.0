@@ -3,19 +3,19 @@
  *
  * 1. The text is scraped straight out of the PDF (or Word file) by our own code
  *    and split into numbered lines: L1, L2, … (see unitsFromLayouts).
- * 2. Gemini gets those numbered lines and answers ONLY with line numbers:
+ * 2. The AI model (Gemini, Claude, OpenAI or a local model) gets those numbered lines and answers ONLY with line numbers:
  *    "article 3's title is L88, its body is L120–L178 then L402–L431, …".
  * 3. We rebuild every article from the original lines (buildFromPlan).
  *
- * Because Gemini only points at lines and never types article text, it can't
+ * Because the AI only points at lines and never types article text, it can't
  * reword, "fix", or invent anything. Its answer is also tiny compared with
  * retyping a whole edition, which is what made the old approach time out.
- * Where Gemini thinks text is missing, it says so (possibleGaps) and we turn
+ * Where the AI thinks text is missing, it says so (possibleGaps) and we turn
  * that into a flag for the manager; it is told not to fill anything in.
  *
- * Everything except organizeWithGemini() is pure and unit-tested.
+ * Everything here is pure and unit-tested; the network call lives in
+ * src/lib/ai/organize.ts (organizeWithAi), which works with any configured provider.
  */
-import { Type, type Schema } from "@google/genai";
 import type { PageLayout } from "./pdf";
 import { splitWriters } from "./match";
 import { emptyParsedArticle, type ParsedArticle } from "./types";
@@ -56,7 +56,7 @@ export function unitsFromParagraphs(paragraphs: string[], headingIdx?: Set<numbe
     .map((text, i) => ({ id: `L${i + 1}`, n: i + 1, page: 1, text, size: headingIdx?.has(i) ? 18 : 11, x: 0, y: i, bold: !!headingIdx?.has(i) }));
 }
 
-/** The numbered-line listing Gemini reads. Position + size help it rebuild columns. */
+/** The numbered-line listing the AI reads. Position + size help it rebuild columns. */
 export function formatUnits(units: Unit[], withPosition = true): string {
   const parts: string[] = [];
   let page = 0;
@@ -71,7 +71,7 @@ export function formatUnits(units: Unit[], withPosition = true): string {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Gemini's plan (line references only)
+// 2. The AI's plan (line references only)
 // ---------------------------------------------------------------------------
 
 export type Range = { from: string; to: string };
@@ -90,57 +90,73 @@ export type PlanArticle = {
 };
 export type Plan = { editionLine: string; articles: PlanArticle[] };
 
-const ids = (description: string): Schema => ({ type: Type.ARRAY, items: { type: Type.STRING }, description });
-const ranges = (description: string): Schema => ({
-  type: Type.ARRAY,
+/**
+ * The plan's shape as plain JSON Schema — the single source of truth for every
+ * AI provider. src/lib/ai/schema.ts adapts it per provider (e.g. OpenAI's
+ * strict mode). Property order matters: models fill fields in this order, and
+ * the cheap fields (title, byline…) come before the long body ranges.
+ */
+export type JsonSchema = {
+  type?: string | string[];
+  description?: string;
+  properties?: Record<string, JsonSchema>;
+  required?: string[];
+  items?: JsonSchema;
+  enum?: (string | null)[];
+  additionalProperties?: boolean;
+};
+
+const ids = (description: string): JsonSchema => ({ type: "array", items: { type: "string" }, description });
+const ranges = (description: string): JsonSchema => ({
+  type: "array",
   description,
   items: {
-    type: Type.OBJECT,
-    properties: { from: { type: Type.STRING }, to: { type: Type.STRING } },
+    type: "object",
+    properties: { from: { type: "string" }, to: { type: "string" } },
     required: ["from", "to"],
-    propertyOrdering: ["from", "to"],
+    additionalProperties: false,
   },
 });
 
-const planArticleSchema: Schema = {
-  type: Type.OBJECT,
+const planArticleSchema: JsonSchema = {
+  type: "object",
   properties: {
     title: ids("Line IDs of the headline."),
     subtitle: ids("Line IDs of the subheadline/dek, or empty."),
     byline: ids("Line IDs of the byline (writer names, class years, titles like 'MA History Teacher')."),
+    caption: ids("Line IDs of the photo caption, or empty."),
+    attribution: { type: "string", description: "The photo credit copied EXACTLY as it appears inside the caption text (e.g. 'The Intercept'), or empty." },
+    suggestedCategories: { type: "array", items: { type: "string" }, description: "1–3 categories, preferring the existing names given." },
     body: ranges("Body text as line ranges IN READING ORDER. Each range is inclusive by line number and must contain only this article's body lines. Start a new range wherever other text interrupts."),
     paragraphStarts: ids("Line IDs where a new paragraph begins (not needed for the very first body line)."),
-    caption: ids("Line IDs of the photo caption, or empty."),
-    attribution: { type: Type.STRING, description: "The photo credit copied EXACTLY as it appears inside the caption text (e.g. 'The Intercept'), or empty." },
     citations: ranges("Works Cited / Sources lines as ranges, or empty."),
-    suggestedCategories: { type: Type.ARRAY, items: { type: Type.STRING }, description: "1–3 categories, preferring the existing names given." },
     possibleGaps: {
-      type: Type.ARRAY,
+      type: "array",
       description: "Places where text seems to be missing. Do NOT supply the missing words.",
       items: {
-        type: Type.OBJECT,
+        type: "object",
         properties: {
-          afterLine: { type: Type.STRING, description: "Last line ID before the missing text." },
-          field: { type: Type.STRING, enum: ["title", "subtitle", "body", "citations", "caption"] },
-          reason: { type: Type.STRING, description: "Short explanation for the editor, e.g. 'Sentence stops mid-way at the bottom of the column; no continuation found.'" },
+          afterLine: { type: "string", description: "Last line ID before the missing text." },
+          field: { type: "string", enum: ["title", "subtitle", "body", "citations", "caption"] },
+          reason: { type: "string", description: "Short explanation for the editor, e.g. 'Sentence stops mid-way at the bottom of the column; no continuation found.'" },
         },
         required: ["afterLine", "field", "reason"],
-        propertyOrdering: ["afterLine", "field", "reason"],
+        additionalProperties: false,
       },
     },
   },
-  required: ["title", "subtitle", "byline", "body", "paragraphStarts", "caption", "attribution", "citations", "suggestedCategories", "possibleGaps"],
-  propertyOrdering: ["title", "subtitle", "byline", "caption", "attribution", "suggestedCategories", "body", "paragraphStarts", "citations", "possibleGaps"],
+  required: ["title", "subtitle", "byline", "caption", "attribution", "suggestedCategories", "body", "paragraphStarts", "citations", "possibleGaps"],
+  additionalProperties: false,
 };
 
-export const planSchema: Schema = {
-  type: Type.OBJECT,
+export const planSchema: JsonSchema = {
+  type: "object",
   properties: {
-    editionLine: { type: Type.STRING, description: "ID of the line naming the edition (e.g. '2025 Winter Edition'), or empty." },
-    articles: { type: Type.ARRAY, items: planArticleSchema },
+    editionLine: { type: "string", description: "ID of the line naming the edition (e.g. '2025 Winter Edition'), or empty." },
+    articles: { type: "array", items: planArticleSchema },
   },
   required: ["editionLine", "articles"],
-  propertyOrdering: ["editionLine", "articles"],
+  additionalProperties: false,
 };
 
 export function organizePrompt(mode: "full" | "single", ctx: { categories: string[] }) {
@@ -286,7 +302,7 @@ export function buildFromPlan(units: Unit[], plan: Plan, opts: { single?: boolea
       .join(" ")
       .trim();
 
-    // Gemini's gap flags → anchored to the text just before the gap.
+    // The AI's gap flags → anchored to the text just before the gap.
     for (const g of pa.possibleGaps ?? []) {
       const field = g.field || "body";
       const src = field === "citations" ? citations : body;
@@ -346,7 +362,7 @@ export function buildFromPlan(units: Unit[], plan: Plan, opts: { single?: boolea
 
 /**
  * Split the photo credit off a caption. The credit must really appear in the
- * caption (Gemini can't invent one), and it's only cut when it's the END of
+ * caption (the AI can't invent one), and it's only cut when it's the END of
  * the caption ("…Elon Musk, The Intercept"); a credit word that also appears
  * mid-sentence ("posted to Instagram this past Easter, Instagram") keeps the
  * sentence intact.
@@ -411,23 +427,48 @@ function mostCommonSize(units: Unit[]) {
   return best;
 }
 
-/** Parse + sanity-check Gemini's JSON. Throws if it isn't a usable plan. */
+/**
+ * Parse + sanity-check the AI's JSON. This is the gate for EVERY provider:
+ * whatever a model returns, only well-typed line references get through.
+ * Throws if it isn't a usable plan.
+ */
 export function parsePlan(json: string): Plan {
-  const raw = JSON.parse(json) as Partial<Plan>;
-  if (!raw || !Array.isArray(raw.articles)) throw new Error("Gemini's answer had no articles list");
+  const raw = JSON.parse(json) as Record<string, unknown> | null;
+  if (!raw || typeof raw !== "object" || !Array.isArray(raw.articles)) throw new Error("The AI's answer had no articles list");
+  const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : typeof v === "string" && v ? [v] : []);
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  const rngs = (v: unknown): Range[] =>
+    Array.isArray(v)
+      ? v
+          .filter((r): r is Range => !!r && typeof r === "object" && typeof (r as Range).from === "string" && typeof (r as Range).to === "string")
+          .map((r) => ({ from: r.from, to: r.to }))
+      : [];
+  const FIELDS: readonly string[] = ["title", "subtitle", "body", "citations", "caption"];
+  const gaps = (v: unknown): PlanGap[] =>
+    Array.isArray(v)
+      ? v
+          .filter((g): g is Record<string, unknown> => !!g && typeof g === "object")
+          .map((g) => ({
+            afterLine: str(g.afterLine),
+            field: FIELDS.includes(str(g.field)) ? (g.field as PlanGap["field"]) : "body",
+            reason: str(g.reason),
+          }))
+      : [];
   return {
-    editionLine: typeof raw.editionLine === "string" ? raw.editionLine : "",
-    articles: raw.articles.map((a) => ({
-      title: a.title ?? [],
-      subtitle: a.subtitle ?? [],
-      byline: a.byline ?? [],
-      body: a.body ?? [],
-      paragraphStarts: a.paragraphStarts ?? [],
-      caption: a.caption ?? [],
-      attribution: a.attribution ?? "",
-      citations: a.citations ?? [],
-      suggestedCategories: a.suggestedCategories ?? [],
-      possibleGaps: a.possibleGaps ?? [],
-    })),
+    editionLine: str(raw.editionLine),
+    articles: raw.articles
+      .filter((a): a is Record<string, unknown> => !!a && typeof a === "object")
+      .map((a) => ({
+        title: strs(a.title),
+        subtitle: strs(a.subtitle),
+        byline: strs(a.byline),
+        body: rngs(a.body),
+        paragraphStarts: strs(a.paragraphStarts),
+        caption: strs(a.caption),
+        attribution: str(a.attribution),
+        citations: rngs(a.citations),
+        suggestedCategories: strs(a.suggestedCategories),
+        possibleGaps: gaps(a.possibleGaps),
+      })),
   };
 }

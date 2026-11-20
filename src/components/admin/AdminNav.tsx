@@ -14,6 +14,7 @@ const LINKS = [
   { href: "/admin/writers", label: "Writers" },
   { href: "/admin/fields", label: "Article fields" },
   { href: "/admin/appearance", label: "Appearance" },
+  { href: "/admin/settings/ai", label: "AI settings" },
 ];
 
 export function AdminNav() {

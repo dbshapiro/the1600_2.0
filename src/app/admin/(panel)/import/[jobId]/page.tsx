@@ -2,7 +2,8 @@ import { notFound, redirect } from "next/navigation";
 import { isToolOnlyJob } from "@/lib/pdf-images/types";
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { geminiConfigured } from "@/lib/import/gemini";
+import { getActiveAi } from "@/lib/ai";
+import { PROVIDERS } from "@/lib/ai/providers";
 import { emptyParsedArticle, type PagePreview, type ParsedArticle } from "@/lib/import/types";
 import { listJobFlags } from "@/lib/import/flags";
 import { ReviewClient } from "./ReviewClient";
@@ -19,6 +20,8 @@ export default async function ReviewPage({ params }: { params: Promise<{ jobId: 
   });
   if (!job) notFound();
   if (isToolOnlyJob(job)) redirect(`/admin/media/pdf-images/${job.id}`);
+  const ai = await getActiveAi();
+  const aiName = ai ? PROVIDERS[ai.id].label : null;
 
   const files = job.files.map((f) => ({
     id: f.id,
@@ -43,7 +46,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ jobId: 
     return (
       <div className="space-y-6">
         {header}
-        <ProcessingPanel jobId={job.id} files={files.map((f) => ({ id: f.id, filename: f.filename, status: f.status, error: f.error }))} usesAi={geminiConfigured()} />
+        <ProcessingPanel jobId={job.id} files={files.map((f) => ({ id: f.id, filename: f.filename, status: f.status, error: f.error }))} aiName={aiName} />
       </div>
     );
   }
@@ -77,7 +80,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ jobId: 
         writers={writers}
         customFields={customFields.map((f) => ({ key: f.key, label: f.label, type: f.type, helpText: f.helpText }))}
         flags={flags}
-        usesAi={geminiConfigured()}
+        aiName={aiName}
       />
     </div>
   );

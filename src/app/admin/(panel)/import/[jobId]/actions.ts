@@ -241,7 +241,7 @@ export async function retryJob(jobId: string) {
 }
 
 /**
- * Run the AI organizing again (e.g. after Gemini timed out and the no-AI rules
+ * Run the AI organizing again (e.g. after the AI timed out and the no-AI rules
  * were used). Articles already turned into drafts are kept; everything else
  * from those files, including their unresolved flags, is replaced.
  */

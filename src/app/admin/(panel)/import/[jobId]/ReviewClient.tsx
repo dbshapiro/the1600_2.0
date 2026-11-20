@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import { isProviderId, PROVIDERS } from "@/lib/ai/providers";
 import { ImageUpload } from "@/components/admin/ImageUpload";
 import { matchWriter, splitWriters } from "@/lib/import/match";
 import type { PagePreview, ParsedArticle } from "@/lib/import/types";
@@ -42,7 +43,7 @@ export function ReviewClient(props: {
   writers: Option[];
   customFields: CustomField[];
   flags: FlagView[];
-  usesAi: boolean;
+  aiName: string | null;
 }) {
   const { job, files, editions: initialEditions, writers, customFields } = props;
   const [flags, setFlags] = useState(props.flags);
@@ -205,12 +206,12 @@ export function ReviewClient(props: {
           {openFlagCount > 0 && <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-amber-900">⚑ {openFlagCount} to check</span>}
         </div>
         <div className="ml-auto flex flex-wrap gap-2">
-          {props.usesAi && toCreate > 0 && (
+          {props.aiName && toCreate > 0 && (
             <button
               type="button"
               disabled={pending}
               className="rounded border px-3 py-1.5 text-sm hover:bg-neutral-50"
-              title="Scrape the text again and ask Gemini to re-organize it. Articles that already have drafts are kept."
+              title={`Scrape the text again and ask ${props.aiName} to re-organize it. Articles that already have drafts are kept.`}
               onClick={() => {
                 if (!confirm("Re-run the AI organizing? Articles that don't have drafts yet will be replaced, including your edits and their open flags.")) return;
                 startTransition(async () => {
@@ -458,7 +459,7 @@ function ItemCard(props: {
       <header className="flex flex-wrap items-center gap-2 border-b px-4 py-2 text-sm">
         <span className="font-mono text-xs text-neutral-400">#{props.index + 1}</span>
         <span className="text-xs text-neutral-500">
-          {d.pages.length ? `p. ${d.pages.join(", ")}` : ""} · {item.source === "gemini" ? "AI" : item.source === "manual" ? "manual" : item.source === "pending" ? "not parsed" : "layout rules"}
+          {d.pages.length ? `p. ${d.pages.join(", ")}` : ""} · {isProviderId(item.source) ? `AI (${PROVIDERS[item.source].label})` : item.source === "manual" ? "manual" : item.source === "pending" ? "not parsed" : "layout rules"}
           {props.file && props.file.filename && item.fileId && ` · ${props.file.filename}`}
         </span>
         {locked ? (

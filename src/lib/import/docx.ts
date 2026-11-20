@@ -1,6 +1,6 @@
 /**
  * Word (.docx) reading with mammoth, plus a plain-text "one article" parser
- * used when Gemini isn't available (for .docx and for single-article PDFs
+ * used when no AI is available (for .docx and for single-article PDFs
  * that have no obvious headline styling).
  */
 import mammoth from "mammoth";

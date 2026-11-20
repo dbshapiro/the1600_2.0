@@ -13,7 +13,7 @@ export async function loadEditorData() {
     categoryOptions(),
     db.edition.findMany({
       orderBy: [{ sortOrder: "desc" }, { createdAt: "desc" }],
-      select: { id: true, label: true, sortOrder: true },
+      select: { id: true, label: true, slug: true, sortOrder: true },
     }),
   ]);
   return {

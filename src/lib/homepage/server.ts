@@ -4,6 +4,7 @@ import { articleInclude, type ArticleWithRelations } from "../queries";
 import { autoArrange, compactBlocks, frontPageOrder } from "./arrange";
 import { sanitizeLayout } from "./schema";
 import type { CardArticle, CardMap, HomepageBlock, HomepageLayoutData } from "./types";
+import { articlePathFor } from "../urls";
 
 /** Convert a full article row into the small JSON shape a homepage card needs. */
 export function toCard(a: ArticleWithRelations): CardArticle {
@@ -11,6 +12,7 @@ export function toCard(a: ArticleWithRelations): CardArticle {
   return {
     id: a.id,
     slug: a.slug,
+    href: articlePathFor(a),
     title: a.title,
     subtitle: a.subtitle,
     image: a.image ? { url: a.image.url, alt: a.image.alt, width: a.image.width, height: a.image.height } : null,

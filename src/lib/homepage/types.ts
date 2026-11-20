@@ -86,6 +86,8 @@ export function parseLayout(json: unknown): HomepageLayoutData {
 export type CardArticle = {
   id: string;
   slug: string;
+  /** Public URL, e.g. /winter-2025/article/scaling-up (built by src/lib/urls.ts). */
+  href: string;
   title: string;
   subtitle: string;
   image: { url: string; alt: string; width: number | null; height: number | null } | null;

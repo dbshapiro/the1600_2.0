@@ -4,6 +4,7 @@ import { Byline } from "./Byline";
 import { CategoryLabel } from "./CategoryLabel";
 import { MediaImage } from "./MediaImage";
 import { editionTitle } from "./articles";
+import { articlePathFor } from "@/lib/urls";
 
 /** NYT-style list row: text on the left, thumbnail on the right, thin rule below. */
 export function ArticleListItem({
@@ -13,7 +14,7 @@ export function ArticleListItem({
   article: ArticleWithRelations;
   showCategory?: boolean;
 }) {
-  const href = `/article/${article.slug}`;
+  const href = articlePathFor(article);
   const primary = article.categories[0]?.category;
   return (
     <article className="flex gap-4 border-b border-rule py-6 sm:gap-6">

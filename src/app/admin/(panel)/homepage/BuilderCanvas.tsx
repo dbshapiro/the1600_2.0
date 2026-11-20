@@ -289,7 +289,7 @@ function GridBlock({
           className={`absolute bottom-full mb-2 ${alignRight ? "right-0 origin-bottom-right" : "left-0 origin-bottom-left"}`}
           style={counterScale}
         >
-          <ControlBar block={block} onChange={onChange} onRemove={onRemove} slug={card?.slug} />
+          <ControlBar block={block} onChange={onChange} onRemove={onRemove} href={card?.href} />
         </div>
       ) : (
         <span
@@ -331,12 +331,12 @@ function ControlBar({
   block,
   onChange,
   onRemove,
-  slug,
+  href,
 }: {
   block: HomepageBlock;
   onChange: (patch: Partial<HomepageBlock>) => void;
   onRemove: () => void;
-  slug?: string;
+  href?: string;
 }) {
   return (
     <div className="flex items-center gap-2 whitespace-nowrap rounded-md border border-neutral-300 bg-white px-1.5 py-1 font-sans text-neutral-800 shadow-lg">
@@ -375,9 +375,9 @@ function ControlBar({
             value={block.imagePosition ?? "top"}
             onChange={(imagePosition) => onChange({ imagePosition })}
           />
-          {slug && (
+          {href && (
             <a
-              href={`/article/${slug}`}
+              href={href}
               target="_blank"
               rel="noreferrer"
               className="px-1 text-xs text-neutral-600 hover:underline"

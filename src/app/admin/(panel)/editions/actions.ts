@@ -6,7 +6,7 @@ import { revalidateSite } from "@/lib/revalidate";
 import { SEASONS, editionLabel, editionSlug, editionSortKey } from "@/lib/editions";
 import { attempt, zodMessage, type ActionResult } from "@/lib/articles/result";
 
-export type EditionOption = { id: string; label: string };
+export type EditionOption = { id: string; label: string; slug: string };
 
 const schema = z.object({
   season: z.enum(SEASONS as [string, ...string[]]),
@@ -35,7 +35,7 @@ export async function createEditionAction(input: z.input<typeof schema>): Promis
     if (dup) return { ok: false, message: `${dup.label} already exists.` };
     const e = await db.edition.create({ data: derive(season, parsed.data.year, parsed.data.label) });
     revalidateSite();
-    return { ok: true, message: `Created ${e.label}.`, data: { id: e.id, label: e.label } };
+    return { ok: true, message: `Created ${e.label}.`, data: { id: e.id, label: e.label, slug: e.slug } };
   });
 }
 

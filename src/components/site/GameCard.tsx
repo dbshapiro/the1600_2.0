@@ -1,11 +1,12 @@
 import Link from "next/link";
 import type { ArticleWithRelations } from "@/lib/queries";
 import { MediaImage } from "./MediaImage";
+import { articlePathFor } from "@/lib/urls";
 
 /** Card for the Games section grid. */
 export function GameCard({ article }: { article: ArticleWithRelations }) {
   return (
-    <Link href={`/article/${article.slug}`} className="group block border border-rule p-4 transition-colors hover:border-accent">
+    <Link href={articlePathFor(article)} className="group block border border-rule p-4 transition-colors hover:border-accent">
       {article.image ? (
         <MediaImage media={article.image} alt="" className="mb-4 aspect-[4/3] w-full object-cover" />
       ) : (

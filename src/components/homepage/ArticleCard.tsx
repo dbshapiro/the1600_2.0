@@ -45,7 +45,7 @@ export function ArticleCard({
   const pos = block.imagePosition ?? "top";
   const hasImage = show.image && !!article.image;
   const showKicker = (show.kicker ?? true) && !!article.category;
-  const href = `/article/${article.slug}`;
+  const href = article.href;
   const side = hasImage && pos !== "top";
 
   const image = hasImage && article.image && (

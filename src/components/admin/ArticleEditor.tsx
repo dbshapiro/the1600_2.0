@@ -11,6 +11,7 @@ import { slugify } from "@/lib/slug";
 import { ImageUpload, type UploadedMedia } from "./ImageUpload";
 import { RichTextEditor } from "./RichTextEditor";
 import { CategoryPicker, EditionPicker, WriterPicker, type CatOpt } from "./Pickers";
+import { articlePath } from "@/lib/urls";
 import { ConfirmButton } from "./ConfirmButton";
 import { Flash, StatusPill, btnPrimary, btnSecondary, card, inputCls } from "./ui";
 
@@ -67,6 +68,13 @@ export function ArticleEditor({
   const [writers, setWriters] = useState(initialWriters);
   const [categories, setCategories] = useState(initialCategories);
   const [editions, setEditions] = useState(initialEditions);
+  // Public URL, updated live as the edition / primary category change:
+  // /fall-2026/article/<slug>, /fall-2026/game/<slug>, or /article/<slug>.
+  const publicUrl = articlePath({
+    slug: a.slug,
+    editionSlug: editions.find((e) => e.id === a.editionId)?.slug ?? null,
+    isGame: categories.find((c) => c.id === a.categoryIds[0])?.type === "GAMES",
+  });
   const [slugTouched, setSlugTouched] = useState(!!initial.id);
   const [dirty, setDirty] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -310,7 +318,7 @@ export function ArticleEditor({
               )}
             </div>
             {published && a.id && (
-              <a href={`/article/${a.slug}`} target="_blank" className="block text-sm text-blue-700 hover:underline">
+              <a href={publicUrl} target="_blank" className="block text-sm text-blue-700 hover:underline">
                 View on site ↗
               </a>
             )}
@@ -324,7 +332,7 @@ export function ArticleEditor({
               URL slug
             </label>
             <div className="flex items-center gap-1 text-sm">
-              <span className="text-neutral-400">/article/</span>
+              <span className="text-neutral-400 whitespace-nowrap">{publicUrl.slice(0, publicUrl.length - a.slug.length)}</span>
               <input
                 id="slug"
                 value={a.slug}

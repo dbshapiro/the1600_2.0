@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -40,9 +41,9 @@ export default async function HomepagePreview({
     <>
       <div className="sticky top-0 z-50 bg-amber-100 px-4 py-2 text-center font-sans text-sm text-amber-900 shadow-sm">
         <strong>Preview</strong> · {label} · not visible to the public.{" "}
-        <a href="/admin/homepage" className="underline">
+        <Link href="/admin/homepage" className="underline">
           Back to the builder
-        </a>
+        </Link>
       </div>
       <div className="mx-auto max-w-[1152px] px-4 py-6">
         {blocks.length > 0 ? (

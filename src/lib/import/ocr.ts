@@ -210,13 +210,28 @@ export async function ocrImageOnlyPages(
   const replaced = new Map<number, PageLayout>();
   const confidences: number[] = [];
   try {
-    worker = await createWorker("eng", 1, { langPath: eng.langPath, gzip: eng.gzip, cacheMethod: "none" });
+    // errorHandler: without it, a worker failure (e.g. missing language data)
+    // becomes an uncaught exception and the import hangs instead of failing.
+    let workerError: unknown = null;
+    worker = await withTimeout(
+      createWorker("eng", 1, {
+        langPath: eng.langPath,
+        gzip: eng.gzip,
+        cacheMethod: "none",
+        errorHandler: (e: unknown) => {
+          workerError = e;
+        },
+      }),
+      60_000,
+      "Starting the text recognizer (OCR) took too long",
+    );
+    if (workerError) throw new Error(`The text recognizer (OCR) failed to start: ${String(workerError)}`);
     for (const layout of empty) {
       opts.onPage?.(layout.page);
       const pix = doc.loadPage(layout.page - 1).toPixmap(mupdf.Matrix.scale(SCALE, SCALE), mupdf.ColorSpace.DeviceGray, false, true);
       const png = pix.asPNG();
       const clear = inkChannels(pix.getPixels(), pix.getWidth(), pix.getHeight());
-      const res = await worker.recognize(Buffer.from(png), {}, { blocks: true });
+      const res = await withTimeout(worker.recognize(Buffer.from(png), {}, { blocks: true }), 180_000, `Reading page ${layout.page} with OCR took too long`);
       const words: OcrWord[] = (res.data.blocks ?? []).flatMap((b) =>
         b.paragraphs.flatMap((p) =>
           p.lines.flatMap((l) => {
@@ -240,4 +255,11 @@ export async function ocrImageOnlyPages(
     ocrPages: [...replaced.keys()],
     confidence: confidences.length ? Math.round(confidences.reduce((a, b) => a + b, 0) / confidences.length) : null,
   };
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([p, new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(message)), ms)))]).finally(() =>
+    clearTimeout(timer),
+  );
 }

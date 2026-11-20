@@ -89,7 +89,9 @@ async function main() {
     });
   }
 
-  console.log(`Seeded. Admin login: ${email} / ${process.env.ADMIN_PASSWORD ? "(ADMIN_PASSWORD from .env)" : password}`);
+  // Never print a password someone chose; only remind them of the default.
+  const pw = password === "change-me-please" ? "change-me-please (the default; change it!)" : "the ADMIN_PASSWORD you set";
+  console.log(`Seeded. Admin login: ${email} / ${pw}`);
 }
 
 main()

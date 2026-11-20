@@ -2,7 +2,9 @@
 FROM node:24-bookworm-slim
 
 WORKDIR /app
-ENV NEXT_TELEMETRY_DISABLED=1
+# Quiet start-up logs: no Next.js telemetry, no "update available" banners.
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    PRISMA_HIDE_UPDATE_MESSAGE=1
 
 # Install dependencies first so Docker can cache this layer between builds.
 # `npm ci` runs our postinstall (`prisma generate`), which needs the schema.

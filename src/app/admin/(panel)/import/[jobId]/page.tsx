@@ -1,4 +1,5 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { isToolOnlyJob } from "@/lib/pdf-images/types";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { geminiConfigured } from "@/lib/import/gemini";
@@ -17,6 +18,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ jobId: 
     include: { files: { orderBy: { createdAt: "asc" } }, items: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] } },
   });
   if (!job) notFound();
+  if (isToolOnlyJob(job)) redirect(`/admin/media/pdf-images/${job.id}`);
 
   const files = job.files.map((f) => ({
     id: f.id,

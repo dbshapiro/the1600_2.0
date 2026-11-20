@@ -7,6 +7,7 @@ const LINKS = [
   { href: "/admin", label: "Dashboard" },
   { href: "/admin/articles", label: "Articles" },
   { href: "/admin/import", label: "Import" },
+  { href: "/admin/media/pdf-images", label: "PDF images" },
   { href: "/admin/homepage", label: "Homepage" },
   { href: "/admin/categories", label: "Categories" },
   { href: "/admin/editions", label: "Editions" },

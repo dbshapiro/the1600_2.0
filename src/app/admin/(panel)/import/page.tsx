@@ -2,6 +2,7 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { geminiConfigured, geminiModel } from "@/lib/import/gemini";
 import { ImportForms } from "./ImportForms";
+import { TOOL_ONLY_JOB_MARKER } from "@/lib/pdf-images/types";
 
 export const metadata = { title: "Import" };
 export const dynamic = "force-dynamic";
@@ -26,6 +27,8 @@ export default async function ImportPage() {
     db.edition.findMany({ orderBy: [{ sortOrder: "desc" }, { createdAt: "desc" }], select: { id: true, label: true } }),
     db.category.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
     db.importJob.findMany({
+      // Uploads made only to pull images out (PDF image tool) aren't imports.
+      where: { error: { not: TOOL_ONLY_JOB_MARKER } },
       orderBy: { createdAt: "desc" },
       take: 30,
       include: { files: { select: { filename: true } }, _count: { select: { items: true } } },

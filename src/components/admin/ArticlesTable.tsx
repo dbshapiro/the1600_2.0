@@ -15,6 +15,8 @@ export type ArticleRow = {
   edition: string | null;
   writers: string[];
   categories: string[];
+  /** Unresolved review flags from the import. */
+  openFlags: number;
 };
 
 type Opt = { id: string; label: string };
@@ -146,6 +148,11 @@ export function ArticlesTable({ rows, editions, categories }: { rows: ArticleRow
                   <Link href={`/admin/articles/${r.id}`} className="font-medium hover:underline">
                     {r.title}
                   </Link>
+                  {r.openFlags > 0 && (
+                    <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-900" title="Unresolved review flags">
+                      ⚑ {r.openFlags}
+                    </span>
+                  )}
                 </td>
                 <td className="px-3 py-2 text-neutral-600">{r.writers.join(", ") || "—"}</td>
                 <td className="px-3 py-2 text-neutral-600">

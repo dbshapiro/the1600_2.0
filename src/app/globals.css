@@ -53,6 +53,12 @@ body {
 .prose-article hr { border-color: var(--c-border); }
 .prose-citations { font-size: 0.9rem; line-height: 1.6; color: var(--c-muted); }
 
+/* Review flags: text right before a suspected gap (admin editor only; painted, never saved) */
+::highlight(flag-anchors) {
+  background-color: #fde68a;
+  color: inherit;
+}
+
 /* Tiptap editor (admin) */
 .tiptap { outline: none; min-height: 12rem; }
 .tiptap p.is-editor-empty:first-child::before {

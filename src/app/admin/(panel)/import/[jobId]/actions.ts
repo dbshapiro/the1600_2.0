@@ -11,6 +11,8 @@ import type { Prisma } from "@/generated/prisma/client";
 import { commitJob } from "@/lib/import/commit";
 import { deleteImportJob } from "@/lib/import/jobs";
 import { emptyParsedArticle, type ParsedArticle } from "@/lib/import/types";
+import { setImportItemImage } from "@/lib/import/item-image";
+import { deleteItemFlags, moveItemFlags } from "@/lib/import/flags";
 
 // Server actions are callable directly over HTTP, so every one checks the
 // session and validates its input, even though the UI is admin-only.
@@ -54,9 +56,23 @@ async function listItems(jobId: string): Promise<ReviewItem[]> {
 
 export async function saveItem(itemId: string, data: ParsedArticle) {
   await requireAdmin();
-  const parsed = parsedArticle.parse(data);
-  await db.importItem.update({ where: { id: itemId }, data: { data: json(parsed as ParsedArticle) } });
+  const parsed = parsedArticle.parse(data) as ParsedArticle;
+  // The photo is owned by setItemImage / the PDF image tool. Keep whatever is
+  // stored so a stale autosave from an open tab can't wipe a newly sent photo.
+  const current = await db.importItem.findUniqueOrThrow({ where: { id: itemId }, select: { data: true } });
+  const stored = current.data as unknown as Partial<ParsedArticle>;
+  const merged: ParsedArticle = { ...parsed, imageId: stored.imageId ?? null, mediaId: stored.mediaId ?? null, mediaUrl: stored.mediaUrl ?? null };
+  await db.importItem.update({ where: { id: itemId }, data: { data: json(merged) } });
   return { ok: true };
+}
+
+/** Set or clear an imported article's photo (upload button in review). */
+export async function setItemImage(itemId: string, media: { id: string; url: string } | null) {
+  await requireAdmin();
+  const m = z.object({ id: z.string().min(1), url: z.string().min(1) }).nullable().parse(media);
+  if (m && !(await db.media.findUnique({ where: { id: m.id }, select: { id: true } }))) throw new Error("Unknown image");
+  const data = await setImportItemImage(z.string().parse(itemId), m);
+  return { mediaId: data.mediaId ?? null, mediaUrl: data.mediaUrl ?? null };
 }
 
 export async function addItem(jobId: string, afterItemId: string | null): Promise<ReviewItem[]> {
@@ -121,6 +137,7 @@ export async function mergeIntoPrevious(itemId: string): Promise<ReviewItem[]> {
     warnings: a.warnings.filter((w) => !w.startsWith("No body") && !w.startsWith("No byline")),
   };
   await db.importItem.update({ where: { id: prev.id }, data: { data: json(merged) } });
+  await moveItemFlags(cur.id, prev.id);
   await db.importItem.delete({ where: { id: cur.id } });
   return listItems(item.jobId);
 }
@@ -129,6 +146,7 @@ export async function deleteItem(itemId: string): Promise<ReviewItem[]> {
   await requireAdmin();
   const item = await db.importItem.findUniqueOrThrow({ where: { id: itemId } });
   if (item.articleId) throw new Error("A draft was already created from this item");
+  await deleteItemFlags(itemId);
   await db.importItem.delete({ where: { id: itemId } });
   return listItems(item.jobId);
 }
@@ -218,6 +236,22 @@ export async function publishAll(jobId: string) {
 export async function retryJob(jobId: string) {
   await requireAdmin();
   await db.importFile.updateMany({ where: { jobId, status: { in: ["FAILED", "PROCESSING"] } }, data: { status: "PENDING", error: "" } });
+  await db.importJob.update({ where: { id: jobId }, data: { status: "PENDING", error: "" } });
+  revalidatePath(`/admin/import/${jobId}`);
+}
+
+/**
+ * Run the AI organizing again (e.g. after Gemini timed out and the no-AI rules
+ * were used). Articles already turned into drafts are kept; everything else
+ * from those files, including their unresolved flags, is replaced.
+ */
+export async function rerunJob(jobId: string) {
+  await requireAdmin();
+  const job = await db.importJob.findUniqueOrThrow({ where: { id: jobId }, include: { files: true, items: { select: { fileId: true, articleId: true } } } });
+  const committedFiles = new Set(job.items.filter((i) => i.articleId && job.kind === "SINGLE").map((i) => i.fileId));
+  const fileIds = job.files.filter((f) => !committedFiles.has(f.id)).map((f) => f.id);
+  if (!fileIds.length) throw new Error("Every article from this import already has a draft — nothing to re-run.");
+  await db.importFile.updateMany({ where: { id: { in: fileIds } }, data: { status: "PENDING", error: "" } });
   await db.importJob.update({ where: { id: jobId }, data: { status: "PENDING", error: "" } });
   revalidatePath(`/admin/import/${jobId}`);
 }

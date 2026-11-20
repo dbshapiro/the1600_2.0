@@ -51,6 +51,9 @@ export async function deleteImportJob(jobId: string) {
     for (const im of (f.images as ExtractedImage[]) ?? []) urls.push(im.url);
   }
   const used = new Set((await db.media.findMany({ where: { url: { in: urls } }, select: { url: true } })).map((m) => m.url));
+  // Flags that never made it onto a draft go with the import; flags already
+  // attached to an article stay with that article.
+  await db.contentFlag.deleteMany({ where: { importJobId: jobId, articleId: null } });
   await db.importJob.delete({ where: { id: jobId } });
   for (const u of urls) if (!used.has(u)) await deleteStoredFile(u);
 }

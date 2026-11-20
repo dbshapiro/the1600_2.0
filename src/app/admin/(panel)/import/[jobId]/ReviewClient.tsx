@@ -3,7 +3,9 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { ImageUpload } from "@/components/admin/ImageUpload";
 import { matchWriter, splitWriters } from "@/lib/import/match";
-import type { ExtractedImage, PagePreview, ParsedArticle } from "@/lib/import/types";
+import type { PagePreview, ParsedArticle } from "@/lib/import/types";
+import type { FlagView } from "@/lib/import/flags";
+import { FlagList } from "@/components/admin/flags/FlagList";
 import {
   addItem,
   createCategory,
@@ -15,13 +17,15 @@ import {
   mergeIntoPrevious,
   moveItem,
   publishAll,
+  rerunJob,
   retryJob,
   saveItem,
+  setItemImage,
   setJobEdition,
   type ReviewItem,
 } from "./actions";
 
-type FileInfo = { id: string; filename: string; status: string; error: string; pages: PagePreview[]; images: ExtractedImage[] };
+type FileInfo = { id: string; filename: string; status: string; error: string; pages: PagePreview[] };
 type Option = { id: string; label?: string; name?: string };
 type CustomField = { key: string; label: string; type: string; helpText: string };
 type CommitOutcome = Awaited<ReturnType<typeof createDrafts>>;
@@ -37,8 +41,15 @@ export function ReviewClient(props: {
   initialCategories: Option[];
   writers: Option[];
   customFields: CustomField[];
+  flags: FlagView[];
+  usesAi: boolean;
 }) {
   const { job, files, editions: initialEditions, writers, customFields } = props;
+  const [flags, setFlags] = useState(props.flags);
+  const jobFlags = flags.filter((f) => !f.importItemId);
+  const flagsFor = (itemId: string) => flags.filter((f) => f.importItemId === itemId);
+  const openFlagCount = flags.filter((f) => !f.resolvedAt).length;
+  const mergeFlags = (changed: FlagView[]) => setFlags((cur) => cur.map((f) => changed.find((c) => c.id === f.id) ?? f));
   const [items, setItems] = useState(props.initialItems);
   const [categories, setCategories] = useState(props.initialCategories);
   const [editions, setEditions] = useState(initialEditions);
@@ -191,8 +202,36 @@ export function ReviewClient(props: {
         )}
         <div className="text-sm text-neutral-600">
           {items.length} item{items.length === 1 ? "" : "s"} · {created} created · {toCreate} to create
+          {openFlagCount > 0 && <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-amber-900">⚑ {openFlagCount} to check</span>}
         </div>
         <div className="ml-auto flex flex-wrap gap-2">
+          {props.usesAi && toCreate > 0 && (
+            <button
+              type="button"
+              disabled={pending}
+              className="rounded border px-3 py-1.5 text-sm hover:bg-neutral-50"
+              title="Scrape the text again and ask Gemini to re-organize it. Articles that already have drafts are kept."
+              onClick={() => {
+                if (!confirm("Re-run the AI organizing? Articles that don't have drafts yet will be replaced, including your edits and their open flags.")) return;
+                startTransition(async () => {
+                  try {
+                    await flushSaves();
+                    await rerunJob(job.id);
+                    window.location.reload();
+                  } catch (e) {
+                    setError((e as Error).message);
+                  }
+                });
+              }}
+            >
+              Re-run AI organizing
+            </button>
+          )}
+          {files.some((f) => f.pages.length > 0) && (
+            <Link href={`/admin/import/${job.id}/images`} className="rounded border px-3 py-1.5 text-sm hover:bg-neutral-50">
+              PDF images →
+            </Link>
+          )}
           {job.status === "FAILED" || files.some((f) => f.status === "FAILED") ? (
             <button type="button" className="rounded border px-3 py-1.5 text-sm" onClick={() => startTransition(() => retryJob(job.id))}>
               Retry failed files
@@ -217,6 +256,8 @@ export function ReviewClient(props: {
           </button>
         </div>
       </div>
+
+      {jobFlags.length > 0 && <FlagList flags={jobFlags} title="Text not placed in any article" onChange={mergeFlags} />}
 
       {job.error && <pre className="whitespace-pre-wrap rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">{job.error}</pre>}
       {error && <p className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
@@ -324,6 +365,17 @@ export function ReviewClient(props: {
               writers={writers}
               customFields={customFields}
               saveState={saving[item.id]}
+              flags={flagsFor(item.id)}
+              onFlagsChange={mergeFlags}
+              imagesHref={`/admin/import/${job.id}/images`}
+              onSetImage={async (m) => {
+                setItems((cur) => cur.map((i) => (i.id === item.id ? { ...i, data: { ...i.data, mediaId: m?.id ?? null, mediaUrl: m?.url ?? null, imageId: null } } : i)));
+                try {
+                  await setItemImage(item.id, m ? { id: m.id, url: m.url } : null);
+                } catch (e) {
+                  setError((e as Error).message);
+                }
+              }}
               busy={pending}
               onFocus={() => item.id !== activeId && focus(item)}
               onChange={(patch) => update(item.id, patch)}
@@ -360,6 +412,10 @@ function ItemCard(props: {
   writers: Option[];
   customFields: CustomField[];
   saveState?: "saving" | "saved" | "error";
+  flags: FlagView[];
+  onFlagsChange: (flags: FlagView[]) => void;
+  imagesHref: string;
+  onSetImage: (m: { id: string; url: string } | null) => void;
   busy: boolean;
   onFocus: () => void;
   onChange: (patch: Partial<ParsedArticle>) => void;
@@ -381,7 +437,10 @@ function ItemCard(props: {
   const unmatchedSuggestions = d.suggestedCategories.filter(
     (s) => !props.categories.some((c) => (c.name ?? "").toLowerCase() === s.toLowerCase() && d.categoryIds.includes(c.id)),
   );
-  const images = file?.images ?? [];
+  void file;
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const citationsRef = useRef<HTMLTextAreaElement>(null);
+  const openFlags = props.flags.filter((f) => !f.resolvedAt).length;
   const field = (label: string, el: React.ReactNode, hint?: string) => (
     <label className="block">
       <span className="text-xs font-medium text-neutral-600">{label}</span>
@@ -412,6 +471,7 @@ function ItemCard(props: {
           </label>
         )}
         <span className="text-xs text-neutral-400">{{ saving: "Saving…", saved: "Saved", error: "Save failed!" }[props.saveState ?? "saved"] ?? ""}</span>
+        {openFlags > 0 && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">⚑ {openFlags}</span>}
         <div className="ml-auto flex gap-1 text-xs">
           <button type="button" disabled={props.busy || props.isFirst} onClick={() => props.onMove(-1)} className="rounded border px-1.5 disabled:opacity-30" title="Move up">↑</button>
           <button type="button" disabled={props.busy || props.isLast} onClick={() => props.onMove(1)} className="rounded border px-1.5 disabled:opacity-30" title="Move down">↓</button>
@@ -434,6 +494,16 @@ function ItemCard(props: {
         </div>
       </header>
 
+      {props.flags.length > 0 && (
+        <div className="px-4 pt-3">
+          <FlagList
+            compact
+            flags={props.flags}
+            onChange={props.onFlagsChange}
+            target={{ kind: "textarea", get: (field) => (field === "citations" ? citationsRef.current : bodyRef.current) }}
+          />
+        </div>
+      )}
       <fieldset disabled={locked} className="space-y-3 p-4">
         {d.warnings.length > 0 && (
           <ul className="rounded bg-amber-50 px-3 py-2 text-xs text-amber-900 list-disc list-inside">
@@ -531,39 +601,19 @@ function ItemCard(props: {
           </div>
         </div>
 
-        {/* image picker */}
+        {/* photo: chosen by the manager (upload here, or send one from the PDF image tool) */}
         <div>
-          <span className="text-xs font-medium text-neutral-600">Image</span>
-          <div className="mt-1 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => onChange({ imageId: null, mediaId: null, mediaUrl: null })}
-              className={`h-20 w-20 rounded border text-xs ${!d.imageId && !d.mediaId ? "ring-2 ring-neutral-900" : ""}`}
-            >
-              No image
-            </button>
-            {images.map((im) => (
-              <button
-                key={im.id}
-                type="button"
-                onClick={() => onChange({ imageId: im.id, mediaId: null, mediaUrl: null })}
-                className={`relative h-20 w-20 overflow-hidden rounded border ${d.imageId === im.id && !d.mediaId ? "ring-2 ring-neutral-900" : ""} ${d.pages.includes(im.page) ? "" : "opacity-50"}`}
-                title={`Page ${im.page} · ${im.width}×${im.height}`}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={im.url} alt="" className="h-full w-full object-cover" loading="lazy" />
-                <span className="absolute bottom-0 right-0 bg-black/60 px-1 text-[10px] text-white">p{im.page}</span>
-              </button>
-            ))}
-          </div>
-          <div className="mt-2">
+          <span className="text-xs font-medium text-neutral-600">Photo</span>
+          <div className="mt-1 flex flex-wrap items-start gap-4">
             <ImageUpload
-              label="Upload a different image"
+              label="Upload photo"
               value={d.mediaId && d.mediaUrl ? { id: d.mediaId, url: d.mediaUrl } : null}
-              onChange={(m) => onChange(m ? { mediaId: m.id, mediaUrl: m.url, imageId: null } : { mediaId: null, mediaUrl: null })}
+              onChange={(m) => props.onSetImage(m ? { id: m.id, url: m.url } : null)}
             />
+            <Link href={props.imagesHref} className="self-center text-sm underline text-neutral-700">
+              Pick from the PDF&apos;s images →
+            </Link>
           </div>
-          {d.imageDescription && <p className="mt-1 text-xs text-neutral-500">AI saw: {d.imageDescription}</p>}
         </div>
         <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
           {field("Caption", <textarea rows={2} className={input} value={d.imageCaption} onChange={(e) => onChange({ imageCaption: e.target.value })} />)}
@@ -580,6 +630,7 @@ function ItemCard(props: {
             </button>
           </div>
           <textarea
+            ref={bodyRef}
             rows={showBody ? 30 : 10}
             className={`${input} font-serif leading-relaxed`}
             value={d.body}
@@ -587,7 +638,7 @@ function ItemCard(props: {
           />
           <span className="text-xs text-neutral-400">Leave a blank line between paragraphs.</span>
         </div>
-        {field("Citations", <textarea rows={3} className={input} value={d.citations} onChange={(e) => onChange({ citations: e.target.value })} />)}
+        {field("Citations", <textarea ref={citationsRef} rows={3} className={input} value={d.citations} onChange={(e) => onChange({ citations: e.target.value })} />)}
 
         {props.customFields.length > 0 && (
           <div className="grid gap-3 sm:grid-cols-2">

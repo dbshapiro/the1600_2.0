@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { unresolvedCounts } from "@/lib/import/flags";
 import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { PageHeader, card, inputCls, btnSecondary } from "@/components/admin/ui";
@@ -41,6 +42,7 @@ export default async function ArticlesPage({ searchParams }: { searchParams: Pro
     db.writer.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const flagCounts = await unresolvedCounts(articles.map((a) => a.id));
 
   const rows: ArticleRow[] = articles.map((a) => ({
     id: a.id,
@@ -51,6 +53,7 @@ export default async function ArticlesPage({ searchParams }: { searchParams: Pro
     edition: a.edition?.label ?? null,
     writers: a.writers.map((w) => w.writer.name),
     categories: a.categories.map((c) => c.category.name),
+    openFlags: flagCounts.get(a.id) ?? 0,
   }));
 
   const qs = (p: number) => {

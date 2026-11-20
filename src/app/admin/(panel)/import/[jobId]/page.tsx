@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { geminiConfigured } from "@/lib/import/gemini";
-import { emptyParsedArticle, type ExtractedImage, type PagePreview, type ParsedArticle } from "@/lib/import/types";
+import { emptyParsedArticle, type PagePreview, type ParsedArticle } from "@/lib/import/types";
+import { listJobFlags } from "@/lib/import/flags";
 import { ReviewClient } from "./ReviewClient";
 import { ProcessingPanel } from "./ProcessingPanel";
 
@@ -23,7 +24,6 @@ export default async function ReviewPage({ params }: { params: Promise<{ jobId: 
     status: f.status,
     error: f.error,
     pages: (f.pages as PagePreview[]) ?? [],
-    images: (f.images as ExtractedImage[]) ?? [],
   }));
 
   const header = (
@@ -46,11 +46,12 @@ export default async function ReviewPage({ params }: { params: Promise<{ jobId: 
     );
   }
 
-  const [editions, categories, writers, customFields] = await Promise.all([
+  const [editions, categories, writers, customFields, flags] = await Promise.all([
     db.edition.findMany({ orderBy: [{ sortOrder: "desc" }, { createdAt: "desc" }], select: { id: true, label: true } }),
     db.category.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
     db.writer.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
     db.fieldDefinition.findMany({ where: { builtIn: false }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] }),
+    listJobFlags(job.id),
   ]);
 
   const items = job.items.map((i) => ({
@@ -73,6 +74,8 @@ export default async function ReviewPage({ params }: { params: Promise<{ jobId: 
         initialCategories={categories}
         writers={writers}
         customFields={customFields.map((f) => ({ key: f.key, label: f.label, type: f.type, helpText: f.helpText }))}
+        flags={flags}
+        usesAi={geminiConfigured()}
       />
     </div>
   );

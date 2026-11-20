@@ -11,7 +11,6 @@ import {
   splitWriters,
 } from "./match";
 import { parseEdition, editionSortKey } from "@/lib/editions";
-import { emptyParsedArticle } from "./types";
 import { parseSingleArticleText } from "./docx";
 
 describe("bylines", () => {

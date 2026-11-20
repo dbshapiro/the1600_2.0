@@ -4,7 +4,7 @@ The website and content-management system for *The 1600*, Marin Academy's studen
 
 - **Public site** (`/`): a newspaper-style front page, section menus with sub-sections, article pages, writer pages, and edition pages.
 - **Admin** (`/admin`): the site manager edits everything — articles (with custom fields), writers, categories, editions, the homepage layout (drag-and-drop grid with saved snapshots), colors, fonts and logo.
-- **Importing**: upload a full-edition PDF (or Word/PDF files of single articles). The text is scraped from the file, optionally organized into articles by Google Gemini, and reviewed by the manager before anything is published. Possible missing text is flagged for review. A separate tool extracts the photos from a PDF at full resolution.
+- **Importing**: upload a full-edition PDF (or Word/PDF files of single articles). The text is scraped from the file, optionally organized into articles by an AI model — Google Gemini, Anthropic Claude, OpenAI, or a model running on your own server — and reviewed by the manager before anything is published. Possible missing text is flagged for review. A separate tool extracts the photos from a PDF at full resolution.
 
 ---
 
@@ -35,14 +35,24 @@ The site starts empty (default sections and two editions, Winter 2025 and Spring
 4. **PDF images →** pulls the photos out of the PDF; select one and **Send to article → Use as main photo**.
 5. **Admin → Homepage → Add all articles from edition → Winter 2025**, then **Publish**. Visit http://localhost:3000.
 
-Without a Gemini key, imports use built-in layout rules (fast, but expect to fix some paragraph order). With a key, Gemini organizes the text (about 1–2 minutes per edition):
+### AI for imports (optional)
 
-```sh
-cp .env.docker.example .env      # then edit .env and set GEMINI_API_KEY
-docker compose up -d --build     # restart with the new settings
-```
+Without AI, imports use built-in layout rules (instant, but expect to fix some paragraph order). With AI, a model organizes the scraped text into articles (about 1–2 minutes per edition with a cloud provider).
 
-> **Privacy note:** on Gemini's free tier, Google may use submitted content (student articles) to improve its products. The paid tier does not. Gemini only ever receives the article text, and is instructed to reference lines rather than rewrite them.
+Set it up in the running site: **Admin → AI settings**. Pick a provider, paste its API key (stored encrypted; the page only ever shows the last 4 characters), and click **Test connection**. Settings saved there take effect immediately and override anything in `.env`.
+
+| Provider | Data handling | Notes |
+|---|---|---|
+| Google Gemini | **Free tier: Google may use submitted text to improve its products.** Paid tier: not used for training. | Free key at aistudio.google.com |
+| Anthropic Claude | API data not used for training by default | Most accurate; costs per use (well under $1 per edition) |
+| OpenAI | API data not used for training by default | Costs per use |
+| Local server (Ollama, vLLM, LM Studio, llama.cpp) | **Nothing leaves your server** | Slower (minutes per edition, faster with a GPU) and less accurate on multi-column pages |
+
+The AI only ever receives the article text, and only answers with line numbers: it never retypes or rewrites articles, so it can't change wording.
+
+**Running a local model** (e.g. on the school's server): install [Ollama](https://ollama.com), run `ollama pull qwen2.5:14b`, and set Ollama's context length to 32k or more (`OLLAMA_CONTEXT_LENGTH=32768`). Its default is small and silently cuts off long editions. Then in AI settings choose **Local server** with base URL `http://<server>:11434/v1`. `docker-compose.yml` contains a commented-out `ollama` service for running it alongside the site (base URL `http://ollama:11434/v1`).
+
+API keys saved in the admin are encrypted with `SETTINGS_ENCRYPTION_KEY` (or the session secret if that's not set). If that secret changes, saved keys can't be read and the page asks for them to be re-entered.
 
 ### Everyday commands
 
@@ -83,7 +93,7 @@ COOKIE_SECURE=false npm start                     # http://localhost:3000
 | Database | PostgreSQL via [Prisma 7](https://www.prisma.io) (`prisma/schema.prisma`, migrations in `prisma/migrations/`) |
 | Rich text | Tiptap (stored as JSON, rendered to safe HTML) |
 | PDF processing | MuPDF (WebAssembly) — text extraction, page previews, full-resolution image extraction |
-| AI (optional) | Google Gemini via `@google/genai` — organizes scraped text into articles |
+| AI (optional) | Gemini, Claude, OpenAI, or a local OpenAI-compatible server (`src/lib/ai/`) — organizes scraped text into articles |
 | File storage | Local disk (`UPLOAD_DIR`), or Vercel Blob if `BLOB_READ_WRITE_TOKEN` is set |
 
 Key folders:
@@ -101,8 +111,13 @@ Key folders:
 | `DATABASE_URL` | yes | PostgreSQL connection string |
 | `SESSION_SECRET` | yes (auto in Docker) | signs admin login cookies; 32+ random characters |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | for first run | first admin account, created by `npm run db:seed` |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | no | AI organizing of imports |
-| `GEMINI_TIMEOUT_MS` | no | how long to wait for Gemini (default 15 min, 4.5 min on Vercel) |
+| `AI_PROVIDER` | no | `gemini`, `anthropic`, `openai`, `local` or `none` — fallback if nothing is chosen in Admin → AI settings |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | no | Gemini fallback settings |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | no | Claude fallback settings |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | no | OpenAI fallback settings |
+| `LOCAL_AI_BASE_URL`, `LOCAL_AI_MODEL`, `LOCAL_AI_API_KEY` | no | local OpenAI-compatible server (e.g. `http://localhost:11434/v1`) |
+| `AI_TIMEOUT_MS` | no | how long to wait for the AI per file (default 15 min, 4.5 min on Vercel) |
+| `SETTINGS_ENCRYPTION_KEY` | no | encrypts API keys saved in the admin (defaults to `SESSION_SECRET`) |
 | `UPLOAD_DIR` | no | where uploads are stored (default `./public/uploads`) |
 | `COOKIE_SECURE` | no | `false` to allow login over plain http (local testing only) |
 | `BLOB_READ_WRITE_TOKEN` | no | use Vercel Blob instead of local disk |

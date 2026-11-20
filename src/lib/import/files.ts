@@ -1,7 +1,7 @@
 import "server-only";
 import { readFile, unlink } from "fs/promises";
-import path from "path";
 import { del } from "@vercel/blob";
+import { localPathForUrl } from "@/lib/storage";
 
 export const PDF_MIME = "application/pdf";
 export const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -27,8 +27,8 @@ export function sniffDocType(buf: Uint8Array, filename: string): typeof PDF_MIME
 /** Read back a file saved with storeFile (local /uploads path or Vercel Blob URL). */
 export async function readStoredFile(url: string): Promise<Uint8Array> {
   if (url.startsWith("/uploads/")) {
-    const p = path.join(process.cwd(), "public", path.normalize(url).replace(/^(\.\.[/\\])+/, ""));
-    if (!p.startsWith(path.join(process.cwd(), "public", "uploads"))) throw new Error("Bad file path");
+    const p = localPathForUrl(url);
+    if (!p) throw new Error("Bad file path");
     return new Uint8Array(await readFile(p));
   }
   if (!isBlobUrl(url)) throw new Error("Unsupported file location");
@@ -41,8 +41,8 @@ export async function readStoredFile(url: string): Promise<Uint8Array> {
 export async function deleteStoredFile(url: string) {
   try {
     if (url.startsWith("/uploads/")) {
-      const p = path.join(process.cwd(), "public", path.normalize(url));
-      if (p.startsWith(path.join(process.cwd(), "public", "uploads"))) await unlink(p);
+      const p = localPathForUrl(url);
+      if (p) await unlink(p);
     } else if (isBlobUrl(url) && process.env.BLOB_READ_WRITE_TOKEN) {
       await del(url);
     }

@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Lets a production build run next to `next dev` without both writing to .next.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   // mupdf ships WebAssembly; load it from node_modules at runtime instead of
   // letting the bundler try (and fail) to bundle the .wasm file.
   serverExternalPackages: ["mupdf"],

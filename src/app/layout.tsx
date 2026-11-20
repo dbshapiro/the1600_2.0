@@ -2,6 +2,11 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { getSiteSettings } from "@/lib/settings";
 
+// Render every page on request instead of at build time. Pages read the
+// database (settings, articles), and a Docker image is built before any
+// database exists. Admin edits show up immediately this way, too.
+export const dynamic = "force-dynamic";
+
 export async function generateMetadata(): Promise<Metadata> {
   const s = await getSiteSettings();
   return {

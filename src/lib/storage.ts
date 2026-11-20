@@ -7,9 +7,10 @@ import { db } from "./db";
 
 /**
  * Store a file and return its public URL.
- * - Production (BLOB_READ_WRITE_TOKEN set): Vercel Blob storage.
- * - Development: written to public/uploads, served by Next.js as /uploads/...
- * Vercel's filesystem is read-only/ephemeral, which is why production needs Blob.
+ * - BLOB_READ_WRITE_TOKEN set (Vercel hosting): Vercel Blob storage.
+ * - Otherwise (your laptop, Docker, a school server): written to UPLOAD_DIR
+ *   on disk and served at /uploads/... by src/app/uploads/[...path]/route.ts.
+ *   UPLOAD_DIR defaults to ./public/uploads; Docker sets it to a volume.
  */
 export async function storeFile(
   data: Buffer | Uint8Array,
@@ -25,10 +26,27 @@ export async function storeFile(
     return blob.url;
   }
 
-  const dest = path.join(process.cwd(), "public", "uploads", key);
+  const dest = path.join(uploadDir(), key);
   await mkdir(path.dirname(dest), { recursive: true });
   await writeFile(dest, data);
   return `/uploads/${key}`;
+}
+
+/** Folder that holds locally stored uploads. */
+export function uploadDir() {
+  return path.resolve(process.env.UPLOAD_DIR || path.join(process.cwd(), "public", "uploads"));
+}
+
+/**
+ * Map a local "/uploads/..." URL to its file on disk. Returns null for
+ * anything that would escape the upload folder (e.g. "/uploads/../.env").
+ */
+export function localPathForUrl(url: string): string | null {
+  if (!url.startsWith("/uploads/")) return null;
+  const rel = decodeURIComponent(url.slice("/uploads/".length).split("?")[0]);
+  const root = uploadDir();
+  const full = path.resolve(root, rel);
+  return full.startsWith(root + path.sep) ? full : null;
 }
 
 function extForMime(mime: string) {

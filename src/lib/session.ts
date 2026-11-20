@@ -35,7 +35,10 @@ export async function verifySession(token: string | undefined): Promise<SessionP
 
 export const sessionCookieOptions = {
   httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
+  // "Secure" cookies are only sent over HTTPS. On for real deployments; set
+  // COOKIE_SECURE=false when running production mode on plain http://localhost
+  // (some browsers, e.g. Safari, would otherwise drop the login cookie).
+  secure: process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE !== "false" : process.env.NODE_ENV === "production",
   sameSite: "lax" as const,
   path: "/",
   maxAge: MAX_AGE_SECONDS,

@@ -52,3 +52,6 @@ next-env.d.ts
 
 # example edition PDFs (kept locally for import tests, not committed)
 /Example pdf uploads/
+
+!.env.docker.example
+/.next-*

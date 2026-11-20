@@ -1,36 +1,120 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# The 1600 — student newspaper website + CMS
 
-## Getting Started
+The website and content-management system for *The 1600*, Marin Academy's student newspaper.
 
-First, run the development server:
+- **Public site** (`/`): a newspaper-style front page, section menus with sub-sections, article pages, writer pages, and edition pages.
+- **Admin** (`/admin`): the site manager edits everything — articles (with custom fields), writers, categories, editions, the homepage layout (drag-and-drop grid with saved snapshots), colors, fonts and logo.
+- **Importing**: upload a full-edition PDF (or Word/PDF files of single articles). The text is scraped from the file, optionally organized into articles by Google Gemini, and reviewed by the manager before anything is published. Possible missing text is flagged for review. A separate tool extracts the photos from a PDF at full resolution.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+---
+
+## Run it locally (recommended: Docker)
+
+**You need:** [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or any Docker Engine with Compose v2). Nothing else — Docker provides Node.js and PostgreSQL.
+
+```sh
+# in this folder
+docker compose up --build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The first build takes a few minutes. When the log shows `Starting The 1600 on port 3000`, open:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| | |
+|---|---|
+| Public site | http://localhost:3000 |
+| Admin | http://localhost:3000/admin |
+| Login | `admin@the1600.local` / `change-me-please` |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The site starts empty (default sections and two editions, Winter 2025 and Spring 2025, are pre-created).
 
-## Learn More
+### Try it with a real edition
 
-To learn more about Next.js, take a look at the following resources:
+1. Go to **Admin → Import → Full edition (PDF)** and upload one of the PDFs in `Example pdf uploads/` (included in the zip, not in the git repo).
+2. Wait for processing, then review the articles. Yellow **⚑ flags** mark places where text may be missing.
+3. Click **Create drafts**, then **Publish all**.
+4. **PDF images →** pulls the photos out of the PDF; select one and **Send to article → Use as main photo**.
+5. **Admin → Homepage → Add all articles from edition → Winter 2025**, then **Publish**. Visit http://localhost:3000.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Without a Gemini key, imports use built-in layout rules (fast, but expect to fix some paragraph order). With a key, Gemini organizes the text (about 1–2 minutes per edition):
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```sh
+cp .env.docker.example .env      # then edit .env and set GEMINI_API_KEY
+docker compose up -d --build     # restart with the new settings
+```
 
-## Deploy on Vercel
+> **Privacy note:** on Gemini's free tier, Google may use submitted content (student articles) to improve its products. The paid tier does not. Gemini only ever receives the article text, and is instructed to reference lines rather than rewrite them.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### Everyday commands
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```sh
+docker compose up -d            # start in the background
+docker compose logs -f app      # watch the app's log
+docker compose down             # stop (data is kept)
+docker compose down -v          # stop AND delete all data (database + uploads)
+```
+
+Data lives in two Docker volumes: `db-data` (PostgreSQL) and `app-data` (uploaded photos/PDFs and the generated login secret).
+
+---
+
+## Run it without Docker
+
+Requirements: **Node.js 20 or newer**, **PostgreSQL 15 or newer**.
+
+```sh
+createdb the1600                                  # or create the database another way
+cp .env.example .env                              # set DATABASE_URL, SESSION_SECRET, etc.
+npm ci
+npx prisma migrate deploy                         # create the tables
+npm run db:seed                                   # admin account + defaults
+npm run build
+COOKIE_SECURE=false npm start                     # http://localhost:3000
+```
+
+`SESSION_SECRET` must be a random string of at least 32 characters, e.g. `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`. Uploaded files go to `UPLOAD_DIR` (default `./public/uploads`).
+
+---
+
+## How it's built
+
+| Part | Technology |
+|---|---|
+| Web app (public site + admin) | [Next.js 15](https://nextjs.org) (React, TypeScript), Tailwind CSS |
+| Database | PostgreSQL via [Prisma 7](https://www.prisma.io) (`prisma/schema.prisma`, migrations in `prisma/migrations/`) |
+| Rich text | Tiptap (stored as JSON, rendered to safe HTML) |
+| PDF processing | MuPDF (WebAssembly) — text extraction, page previews, full-resolution image extraction |
+| AI (optional) | Google Gemini via `@google/genai` — organizes scraped text into articles |
+| File storage | Local disk (`UPLOAD_DIR`), or Vercel Blob if `BLOB_READ_WRITE_TOKEN` is set |
+
+Key folders:
+
+- `src/app/(site)/` — public pages
+- `src/app/admin/` — admin screens (login required; see `src/middleware.ts`)
+- `src/lib/import/` — PDF/Word import (`organize.ts` explains the scrape-then-organize approach)
+- `src/lib/pdf-images/` — the PDF image tool
+- `src/app/api/health` — `GET` returns `{"ok":true}` when the app can reach its database
+
+### Configuration (environment variables)
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `DATABASE_URL` | yes | PostgreSQL connection string |
+| `SESSION_SECRET` | yes (auto in Docker) | signs admin login cookies; 32+ random characters |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | for first run | first admin account, created by `npm run db:seed` |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | no | AI organizing of imports |
+| `GEMINI_TIMEOUT_MS` | no | how long to wait for Gemini (default 15 min, 4.5 min on Vercel) |
+| `UPLOAD_DIR` | no | where uploads are stored (default `./public/uploads`) |
+| `COOKIE_SECURE` | no | `false` to allow login over plain http (local testing only) |
+| `BLOB_READ_WRITE_TOKEN` | no | use Vercel Blob instead of local disk |
+
+### Development (for contributors)
+
+```sh
+npm ci
+npm run db:local        # starts a throwaway local Postgres (`prisma dev`) — or point DATABASE_URL at your own
+npx prisma migrate dev
+npm run db:seed
+npm run dev             # http://localhost:3000
+npm test                # unit tests (vitest)
+npm run typecheck && npm run lint
+```

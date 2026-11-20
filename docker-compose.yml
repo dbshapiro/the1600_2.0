@@ -1,0 +1,57 @@
+# The 1600 — run the whole site locally with one command:
+#
+#   docker compose up --build
+#
+# then open http://localhost:3000 (admin: http://localhost:3000/admin).
+# Optional settings (Gemini key, admin login) go in a file named `.env` next
+# to this one — see .env.docker.example.
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: the1600
+      POSTGRES_PASSWORD: the1600
+      POSTGRES_DB: the1600
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U the1600 -d the1600"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      DATABASE_URL: postgresql://the1600:the1600@db:5432/the1600
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@the1600.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change-me-please}
+      # Leave empty to have one generated and stored in the app-data volume.
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      # Optional: AI organizing for PDF/Word imports. Without a key, imports
+      # still work using the built-in layout rules.
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
+      # Plain http://localhost: allow the login cookie without HTTPS.
+      # Set to "true" once the site is served over HTTPS.
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    volumes:
+      - app-data:/data # uploaded photos, PDFs, and the session secret
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+volumes:
+  db-data:
+  app-data:

@@ -1,0 +1,13 @@
+node_modules
+.next
+.next-*
+.git
+.claude
+.env
+.env.*
+!.env.example
+!.env.docker.example
+public/uploads
+Example pdf uploads
+coverage
+*.tsbuildinfo

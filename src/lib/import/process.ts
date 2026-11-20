@@ -22,6 +22,18 @@ type FileRow = JobWithFiles["files"][number];
 const asJson = (v: unknown) => v as Prisma.InputJsonValue;
 
 /**
+ * Files this server process is working on right now. A file marked
+ * PROCESSING in the database but missing here was left behind by a restart.
+ * (Assumes one server process, as on a school server or in Docker.)
+ */
+// Kept on globalThis so dev-mode hot reloads (which re-run this module) don't
+// forget files that are still being processed.
+const g = globalThis as unknown as { __importInFlight?: Set<string> };
+const inFlight = (g.__importInFlight ??= new Set<string>());
+/** Don't take over a PROCESSING file whose job was touched less than this long ago. */
+const ORPHAN_AFTER_MS = 60_000;
+
+/**
  * Process pending files of a job until done or the time budget runs out.
  * Files are claimed one at a time with a conditional update, so two
  * overlapping requests never process the same file. Returns how many files
@@ -29,9 +41,19 @@ const asJson = (v: unknown) => v as Prisma.InputJsonValue;
  */
 export async function processJob(jobId: string, budgetMs = 120_000) {
   const started = Date.now();
-  const job = await db.importJob.findUnique({ where: { id: jobId }, include: { files: true } });
+  let job = await db.importJob.findUnique({ where: { id: jobId }, include: { files: true } });
   if (!job) throw new Error("Import not found");
   if (job.status === "PENDING") await db.importJob.update({ where: { id: jobId }, data: { status: "PROCESSING", error: "" } });
+
+  // Recover files orphaned by a server restart or crash: they're marked
+  // PROCESSING, but no running request is working on them, so nothing would
+  // ever finish them and the review page would wait forever.
+  const orphans = job.files.filter((f) => f.status === "PROCESSING" && !inFlight.has(f.id));
+  if (orphans.length && Date.now() - job.updatedAt.getTime() > ORPHAN_AFTER_MS) {
+    console.warn(`[import] resuming ${orphans.length} file(s) interrupted by a restart:`, orphans.map((f) => f.filename).join(", "));
+    await db.importFile.updateMany({ where: { id: { in: orphans.map((f) => f.id) }, status: "PROCESSING" }, data: { status: "PENDING" } });
+    job = await db.importJob.findUniqueOrThrow({ where: { id: jobId }, include: { files: true } });
+  }
 
   const ctx = await loadContext();
   for (const file of job.files) {
@@ -39,6 +61,9 @@ export async function processJob(jobId: string, budgetMs = 120_000) {
     if (file.status !== "PENDING") continue;
     const claim = await db.importFile.updateMany({ where: { id: file.id, status: "PENDING" }, data: { status: "PROCESSING" } });
     if (claim.count !== 1) continue;
+    inFlight.add(file.id);
+    // Touch the job so its updatedAt says "someone is working on this now".
+    await db.importJob.update({ where: { id: jobId }, data: { status: "PROCESSING" } });
     try {
       const fresh = await db.importJob.findUniqueOrThrow({ where: { id: jobId }, include: { files: true } });
       await processFile(fresh, file, ctx);
@@ -46,6 +71,8 @@ export async function processJob(jobId: string, budgetMs = 120_000) {
     } catch (e) {
       console.error("[import] file failed", file.filename, e);
       await db.importFile.update({ where: { id: file.id }, data: { status: "FAILED", error: (e as Error).message.slice(0, 500) } });
+    } finally {
+      inFlight.delete(file.id);
     }
   }
 

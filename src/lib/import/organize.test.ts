@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "fs";
 import path from "path";
-import { anchorBefore, assemble, buildFromPlan, formatUnits, isRoleOnly, localChecks, parsePlan, unitsFromLayouts, unitsFromParagraphs, type Plan, type PlanArticle, type Unit } from "./organize";
+import { anchorBefore, assemble, buildFromPlan, formatUnits, isRoleOnly, localChecks, splitCredit, parsePlan, unitsFromLayouts, unitsFromParagraphs, type Plan, type PlanArticle, type Unit } from "./organize";
 import { extractPdf } from "./pdf";
 
 // Small fake "page": lines as our extractor would number them.
@@ -148,6 +148,21 @@ describe("helpers", () => {
     expect(localChecks("Done.", "")[0].message).toMatch(/No headline/);
     expect(localChecks("It ended with the", "T")[0].message).toMatch(/mid-sentence/);
     expect(localChecks("“Quote.”", "T")).toHaveLength(0);
+  });
+
+  it("only cuts the photo credit off the END of a caption", () => {
+    expect(splitCredit("Left to right: Mark Zuckerberg and Elon Musk, The Intercept", "The Intercept")).toEqual({
+      caption: "Left to right: Mark Zuckerberg and Elon Musk",
+      attribution: "The Intercept",
+    });
+    // Real Spring 2025 caption: the credit word also appears mid-sentence.
+    expect(splitCredit("A message Donald Trump posted to Instagram this past Easter, Instagram", "Instagram")).toEqual({
+      caption: "A message Donald Trump posted to Instagram this past Easter",
+      attribution: "Instagram",
+    });
+    expect(splitCredit("Students at lunch. Photo by Reese Hanna ‘27", "Reese Hanna ‘27").caption).toBe("Students at lunch.");
+    expect(splitCredit("Taken by NBC News staff at the shelter", "NBC News")).toEqual({ caption: "Taken by NBC News staff at the shelter", attribution: "NBC News" });
+    expect(splitCredit("A caption", "Made Up Source")).toEqual({ caption: "A caption", attribution: "" });
   });
 
   it("drops role-only byline lines so they aren't glued onto a name", () => {

@@ -276,14 +276,7 @@ export function buildFromPlan(units: Unit[], plan: Plan, opts: { single?: boolea
 
     const body = assemble(bodyUnits, starts);
     const citations = assemble(citeUnits, starts);
-    let captionText = caption.map((u) => u.text).join(" ").trim();
-    let attribution = "";
-    const credit = (pa.attribution ?? "").trim();
-    // Only accept a credit that really is in the caption; then cut it out.
-    if (credit && captionText.includes(credit)) {
-      attribution = credit;
-      captionText = captionText.replace(credit, "").replace(/[\s,;:–—-]+$/, "").replace(/^[\s,;:–—-]+/, "").trim();
-    }
+    const { caption: captionText, attribution } = splitCredit(caption.map((u) => u.text).join(" "), pa.attribution ?? "");
     const titleText = title.map((u) => u.text).join(" ").trim();
     // A byline line that's only a role ("Editors-in-Chief") isn't a name;
     // leave it out so it doesn't get glued onto the last writer.
@@ -349,6 +342,28 @@ export function buildFromPlan(units: Unit[], plan: Plan, opts: { single?: boolea
   if (run.length) flush();
 
   return { articles, unplaced, editionText: editionUnit?.text ?? "" };
+}
+
+/**
+ * Split the photo credit off a caption. The credit must really appear in the
+ * caption (Gemini can't invent one), and it's only cut when it's the END of
+ * the caption ("…Elon Musk, The Intercept"); a credit word that also appears
+ * mid-sentence ("posted to Instagram this past Easter, Instagram") keeps the
+ * sentence intact.
+ */
+export function splitCredit(rawCaption: string, rawCredit: string): { caption: string; attribution: string } {
+  const caption = rawCaption.replace(/\s+/g, " ").trim();
+  const credit = rawCredit.replace(/\s+/g, " ").trim();
+  if (!credit) return { caption, attribution: "" };
+  const at = caption.lastIndexOf(credit);
+  if (at < 0) return { caption, attribution: "" };
+  const after = caption.slice(at + credit.length);
+  if (/^[\s.,;:)\]–—-]*$/.test(after)) {
+    const before = caption.slice(0, at).replace(/[\s,;:(–—-]+$/, "").replace(/\s*(photo|image|credit)s?\s*(by|:)?\s*$/i, "").trim();
+    return { caption: before, attribution: credit };
+  }
+  // Credit is somewhere in the middle: record it, but don't cut the sentence.
+  return { caption, attribution: credit };
 }
 
 /** "Editors-in-Chief", "Staff Writer", "MA History Teacher" — a role with no name. */

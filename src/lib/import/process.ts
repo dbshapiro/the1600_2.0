@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { storeFile } from "@/lib/storage";
 import type { Prisma } from "@/generated/prisma/client";
 import { extractPdf } from "./pdf";
+import { MIN_TEXT_CHARS, ocrImageOnlyPages } from "./ocr";
 import { bodyFontSize, combineAsSingle, layoutToParagraphs, parseLayout, type HeuristicResult } from "./heuristic";
 import { extractDocx, parseSingleArticleText } from "./docx";
 import { getActiveAi } from "@/lib/ai";
@@ -86,24 +87,37 @@ async function processFile(job: JobWithFiles, file: FileRow, ctx: Ctx) {
   const aiName = ai ? PROVIDERS[ai.id].label : "";
   const pages: PagePreview[] = [];
   let pageCount: number | null = null;
+  let ocrWarning = "";
 
   if (file.mime === PDF_MIME) {
     // Step 1: scrape the text (and page previews) ourselves. Images are left
     // to the manager / the PDF image tool.
     const ex = await extractPdf(data, { images: false });
     pageCount = ex.pageCount;
+    // Pages that are pictures (photos/scans combined into a PDF) have no text
+    // layer: read them with OCR. Everything below works the same either way.
+    const ocr = await ocrImageOnlyPages(data, ex.layouts);
+    const layouts = ocr.layouts;
+    const textChars = layouts.reduce((n, l) => n + l.lines.reduce((m, x) => m + x.text.length, 0), 0);
+    if (textChars < MIN_TEXT_CHARS) {
+      throw new Error("No text could be found in this PDF, even with OCR. Is it blank, or are the pages very low resolution?");
+    }
+    if (ocr.ocrPages.length) {
+      const pagesList = ocr.ocrPages.length === ex.pageCount ? "every page" : `page${ocr.ocrPages.length > 1 ? "s" : ""} ${ocr.ocrPages.join(", ")}`;
+      ocrWarning = `This PDF has no text layer on ${pagesList}, so the text was read from the images (OCR, ~${ocr.confidence ?? "?"}% confidence). Check spelling and word order against the page preview.`;
+    }
     for (const p of ex.previews) {
       const url = await storeFile(p.png, `page-${p.page}.png`, "image/png", "imports");
       pages.push({ page: p.page, url, width: p.width, height: p.height });
     }
-    const heur: HeuristicResult = parseLayout(ex.layouts);
+    const heur: HeuristicResult = parseLayout(layouts);
 
     // Step 2: the configured AI (Gemini, Claude, OpenAI or a local model) organizes the numbered lines into articles.
     if (ai) {
       try {
-        const units = unitsFromLayouts(ex.layouts);
+        const units = unitsFromLayouts(layouts);
         const plan = await organizeWithAi(ai, units, ctx.prompt, single ? "single" : "full");
-        const built = buildFromPlan(units, plan, { single, bodySize: bodyFontSize(ex.layouts) });
+        const built = buildFromPlan(units, plan, { single, bodySize: bodyFontSize(layouts) });
         if (!built.articles.length) throw new Error(`${aiName} found no articles`);
         parsed = built.articles;
         unplaced = built.unplaced;
@@ -126,7 +140,7 @@ async function processFile(job: JobWithFiles, file: FileRow, ctx: Ctx) {
                 void imageIndex;
                 return rest;
               }
-              return parseSingleArticleText(layoutToParagraphs(ex.layouts), { fallbackTitle: stripExt(file.filename) });
+              return parseSingleArticleText(layoutToParagraphs(layouts), { fallbackTitle: stripExt(file.filename) });
             })(),
           ]
         : heur.articles.map(({ imageIndex, ...a }) => {
@@ -161,6 +175,7 @@ async function processFile(job: JobWithFiles, file: FileRow, ctx: Ctx) {
     throw new Error("Unsupported file type");
   }
 
+  if (ocrWarning) for (const p of parsed) p.article.warnings.unshift(ocrWarning);
   if (aiError) {
     for (const p of parsed) p.article.warnings.unshift(`AI organizing via ${aiName} failed (${aiError}); used the no-AI rules instead. You can retry with AI from the toolbar.`);
   }

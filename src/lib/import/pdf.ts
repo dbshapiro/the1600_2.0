@@ -22,6 +22,8 @@ export type TextLine = Box & {
   italic: boolean;
   /** MuPDF block index on the page (lines of one text box share a block). */
   block: number;
+  /** Only for text read by OCR: Tesseract's confidence 0–100. */
+  confidence?: number;
 };
 
 export type PageLayout = {

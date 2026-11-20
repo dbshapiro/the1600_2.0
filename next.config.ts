@@ -5,7 +5,9 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   // mupdf ships WebAssembly; load it from node_modules at runtime instead of
   // letting the bundler try (and fail) to bundle the .wasm file.
-  serverExternalPackages: ["mupdf"],
+  // tesseract.js (OCR) runs in worker threads that load their own files from
+  // node_modules, so it must not be bundled either.
+  serverExternalPackages: ["mupdf", "tesseract.js", "tesseract.js-core"],
   experimental: {
     // Server actions default to a 1 MB request body; article saves with long
     // bodies can exceed that.

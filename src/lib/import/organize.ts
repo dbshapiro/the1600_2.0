@@ -33,6 +33,8 @@ export type Unit = {
   x: number;
   y: number;
   bold: boolean;
+  /** Only for OCR'd text: how sure Tesseract was (0–100). */
+  confidence?: number;
 };
 
 export function unitsFromLayouts(layouts: PageLayout[]): Unit[] {
@@ -42,7 +44,7 @@ export function unitsFromLayouts(layouts: PageLayout[]): Unit[] {
       const text = l.text.replace(/\s+/g, " ").trim();
       if (!text) continue;
       const n = out.length + 1;
-      out.push({ id: `L${n}`, n, page: page.page, text, size: l.size, x: Math.round(l.x0), y: Math.round(l.y0), bold: l.bold });
+      out.push({ id: `L${n}`, n, page: page.page, text, size: l.size, x: Math.round(l.x0), y: Math.round(l.y0), bold: l.bold, confidence: l.confidence });
     }
   }
   return out;
@@ -312,6 +314,7 @@ export function buildFromPlan(units: Unit[], plan: Plan, opts: { single?: boolea
       flags.push({ kind: "MISSING_TEXT", field, message: g.reason?.trim() || "Text may be missing here.", anchorText });
     }
     flags.push(...localChecks(body.text, titleText));
+    flags.push(...lowConfidenceFlags([...title, ...subtitle, ...byline, ...bodyUnits, ...caption]));
 
     const pages = [...new Set([...title, ...bodyUnits].map((u) => u.page))].sort((a, b) => a - b);
     const article = emptyParsedArticle({
@@ -380,6 +383,30 @@ export function splitCredit(rawCaption: string, rawCredit: string): { caption: s
   }
   // Credit is somewhere in the middle: record it, but don't cut the sentence.
   return { caption, attribution: credit };
+}
+
+/** Below this OCR confidence, a line is worth a human check. */
+export const OCR_CHECK_BELOW = 70;
+
+/**
+ * For text read by OCR: flag lines Tesseract wasn't sure about, so the
+ * manager compares them with the page preview. Neighbouring shaky lines are
+ * merged into one flag, and at most 6 flags per article to avoid noise.
+ */
+export function lowConfidenceFlags(units: Unit[]): FlagDraft[] {
+  const shaky = units.filter((u) => u.confidence !== undefined && u.confidence < OCR_CHECK_BELOW).sort((a, b) => a.n - b.n);
+  const groups: Unit[][] = [];
+  for (const u of shaky) {
+    const last = groups[groups.length - 1];
+    if (last && u.n - last[last.length - 1].n <= 2) last.push(u);
+    else groups.push([u]);
+  }
+  return groups.slice(0, 6).map((g) => ({
+    kind: "OTHER" as const,
+    field: "body",
+    message: `The text recognizer wasn't sure about ${g.length === 1 ? "this line" : "these lines"} (page ${g[0].page}) — check spelling against the page preview.`,
+    anchorText: g.map((u) => u.text).join(" ").slice(0, 300),
+  }));
 }
 
 /** "Editors-in-Chief", "Staff Writer", "MA History Teacher" — a role with no name. */

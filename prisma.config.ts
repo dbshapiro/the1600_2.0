@@ -10,5 +10,10 @@ export default defineConfig({
   },
   datasource: {
     url: process.env["DATABASE_URL"],
+    // `prisma migrate dev` replays migrations into this scratch database to
+    // check them. It MUST be a different server/database from DATABASE_URL —
+    // with `prisma dev`, every database name on the main port is the same
+    // database, so the shadow has to be the separate port it provides.
+    shadowDatabaseUrl: process.env["SHADOW_DATABASE_URL"] || undefined,
   },
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "fs";
 import path from "path";
-import { anchorBefore, assemble, buildFromPlan, formatUnits, localChecks, parsePlan, unitsFromLayouts, unitsFromParagraphs, type Plan, type PlanArticle, type Unit } from "./organize";
+import { anchorBefore, assemble, buildFromPlan, formatUnits, isRoleOnly, localChecks, parsePlan, unitsFromLayouts, unitsFromParagraphs, type Plan, type PlanArticle, type Unit } from "./organize";
 import { extractPdf } from "./pdf";
 
 // Small fake "page": lines as our extractor would number them.
@@ -148,6 +148,17 @@ describe("helpers", () => {
     expect(localChecks("Done.", "")[0].message).toMatch(/No headline/);
     expect(localChecks("It ended with the", "T")[0].message).toMatch(/mid-sentence/);
     expect(localChecks("“Quote.”", "T")).toHaveLength(0);
+  });
+
+  it("drops role-only byline lines so they aren't glued onto a name", () => {
+    const u = units([["A Note from the Editors", 18], ["Welcome back."], ["Serena Payne and Tillie Solomon"], ["Editors-in-Chief"]]);
+    const r = buildFromPlan(u, { editionLine: "", articles: [article({ title: ["L1"], body: [{ from: "L2", to: "L2" }], byline: ["L3", "L4"] })] });
+    expect(r.articles[0].article.writers).toEqual(["Serena Payne", "Tillie Solomon"]);
+    expect(isRoleOnly("Editors-in-Chief")).toBe(true);
+    expect(isRoleOnly("MA History Teacher")).toBe(true);
+    expect(isRoleOnly("Staff Writer")).toBe(true);
+    expect(isRoleOnly("Tillie Solomon ‘27")).toBe(false);
+    expect(isRoleOnly("Katie Liang")).toBe(false);
   });
 
   it("parsePlan fills in missing fields and rejects junk", () => {

@@ -285,7 +285,13 @@ export function buildFromPlan(units: Unit[], plan: Plan, opts: { single?: boolea
       captionText = captionText.replace(credit, "").replace(/[\s,;:–—-]+$/, "").replace(/^[\s,;:–—-]+/, "").trim();
     }
     const titleText = title.map((u) => u.text).join(" ").trim();
-    const bylineText = byline.map((u) => u.text).join(" ").trim();
+    // A byline line that's only a role ("Editors-in-Chief") isn't a name;
+    // leave it out so it doesn't get glued onto the last writer.
+    const bylineText = byline
+      .map((u) => u.text)
+      .filter((t) => !isRoleOnly(t))
+      .join(" ")
+      .trim();
 
     // Gemini's gap flags → anchored to the text just before the gap.
     for (const g of pa.possibleGaps ?? []) {
@@ -343,6 +349,15 @@ export function buildFromPlan(units: Unit[], plan: Plan, opts: { single?: boolea
   if (run.length) flush();
 
   return { articles, unplaced, editionText: editionUnit?.text ?? "" };
+}
+
+/** "Editors-in-Chief", "Staff Writer", "MA History Teacher" — a role with no name. */
+export function isRoleOnly(line: string) {
+  const t = line.trim();
+  if (/[‘'’]\d{2}\b/.test(t)) return false; // has a class year → it's a name
+  return /^(the\s+)?((ma|senior|junior|staff|guest|managing|copy|news|opinion|sports|features|arts)\s+)*(\w+\s+)?(editors?(-in-chief)?|editors?\s+in\s+chief|writers?|teachers?|reporters?|contributors?|columnists?|photographers?|faculty( advisor)?|advisors?)$/i.test(
+    t,
+  );
 }
 
 /** Checks we can do without AI, also applied to the no-AI fallback. */

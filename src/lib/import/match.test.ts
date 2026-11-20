@@ -11,7 +11,6 @@ import {
   splitWriters,
 } from "./match";
 import { parseEdition, editionSortKey } from "@/lib/editions";
-import { assignImages, titlesMatch } from "./images";
 import { emptyParsedArticle } from "./types";
 import { parseSingleArticleText } from "./docx";
 
@@ -112,31 +111,6 @@ describe("captions", () => {
     });
     expect(splitCaption("Students at lunch")).toEqual({ caption: "Students at lunch", attribution: "" });
     expect(splitCaption("Students cheered, and the team ran onto the field.").attribution).toBe("");
-  });
-});
-
-describe("image assignment", () => {
-  const images = [
-    { id: "i1", page: 1, url: "/a.jpg", width: 800, height: 600 },
-    { id: "i2", page: 2, url: "/b.jpg", width: 800, height: 600 },
-    { id: "i3", page: 2, url: "/c.jpg", width: 800, height: 600 },
-  ];
-  it("uses layout hints, then the only photo on the page, else warns", () => {
-    const arts = [
-      { ...emptyParsedArticle({ title: "Alpha", pages: [1] }), hasImage: true },
-      { ...emptyParsedArticle({ title: "Beta Story", pages: [2] }), hasImage: true },
-      { ...emptyParsedArticle({ title: "Gamma", pages: [2] }), hasImage: true },
-    ];
-    assignImages(arts, images, [{ title: "Beta story", imageId: "i3" }]);
-    expect(arts[0].imageId).toBe("i1");
-    expect(arts[1].imageId).toBe("i3");
-    expect(arts[2].imageId).toBeNull();
-    expect(arts[2].warnings.join()).toMatch(/Several photos/);
-  });
-  it("fuzzy-matches titles", () => {
-    expect(titlesMatch("Is It Fair Game? (cont.)", "Is It Fair Game?")).toBe(true);
-    expect(titlesMatch("MA’s Phone Policy", "MA's Phone Policy")).toBe(true);
-    expect(titlesMatch("Scaling Up", "Inequity Ignited")).toBe(false);
   });
 });
 

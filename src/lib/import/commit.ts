@@ -4,7 +4,7 @@ import { textToDoc } from "@/lib/richtext";
 import { uniqueSlug } from "@/lib/slug";
 import type { Prisma } from "@/generated/prisma/client";
 import { cleanWriterName, matchWriter, type WriterLike } from "./match";
-import type { ExtractedImage, ParsedArticle } from "./types";
+import type { ParsedArticle } from "./types";
 
 export type CommitResult = { itemId: string; articleId: string; title: string; created: boolean }[];
 
@@ -17,16 +17,13 @@ export type CommitResult = { itemId: string; articleId: string; title: string; c
 export async function commitJob(jobId: string): Promise<{ results: CommitResult; errors: string[] }> {
   const job = await db.importJob.findUnique({
     where: { id: jobId },
-    include: { items: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] }, files: true },
+    include: { items: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] } },
   });
   if (!job) throw new Error("Import not found");
 
   const writers: WriterLike[] = await db.writer.findMany({ select: { id: true, name: true } });
   const validCategoryIds = new Set((await db.category.findMany({ select: { id: true } })).map((c) => c.id));
   const validEditionIds = new Set((await db.edition.findMany({ select: { id: true } })).map((e) => e.id));
-  const imagesById = new Map<string, ExtractedImage>();
-  for (const f of job.files) for (const im of (f.images as ExtractedImage[]) ?? []) imagesById.set(im.id, im);
-  const mediaForImage = new Map<string, string>();
 
   const results: CommitResult = [];
   const errors: string[] = [];
@@ -60,26 +57,8 @@ export async function commitJob(jobId: string): Promise<{ results: CommitResult;
           if (!writerIds.includes(id)) writerIds.push(id);
         }
 
-        // image: an uploaded Media row, or an extracted image turned into one
-        let imageId: string | null = null;
-        if (data.mediaId) imageId = data.mediaId;
-        else if (data.imageId && imagesById.has(data.imageId)) {
-          imageId = mediaForImage.get(data.imageId) ?? null;
-          if (!imageId) {
-            const im = imagesById.get(data.imageId)!;
-            const media = await tx.media.create({
-              data: {
-                url: im.url,
-                mime: /\.png($|\?)/i.test(im.url) ? "image/png" : "image/jpeg",
-                width: im.width,
-                height: im.height,
-                alt: (data.imageDescription || data.imageCaption || "").slice(0, 300),
-              },
-            });
-            imageId = media.id;
-            mediaForImage.set(data.imageId, media.id);
-          }
-        }
+        // image: chosen by the manager (upload button or the PDF image tool)
+        const imageId = data.mediaId ?? null;
 
         const editionId = data.editionId === undefined ? job.editionId : data.editionId;
         const slug = await uniqueSlug(data.title, async (s) => !!(await tx.article.findUnique({ where: { slug: s }, select: { id: true } })));
@@ -103,6 +82,9 @@ export async function commitJob(jobId: string): Promise<{ results: CommitResult;
           },
         });
         await tx.importItem.update({ where: { id: item.id }, data: { articleId: article.id } });
+        // Review flags follow the item onto its draft, so they stay visible
+        // in the article editor until resolved.
+        await tx.contentFlag.updateMany({ where: { importItemId: item.id }, data: { articleId: article.id } });
         return article.id;
       });
       results.push({ itemId: item.id, articleId, title: data.title, created: true });

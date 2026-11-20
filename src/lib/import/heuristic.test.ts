@@ -4,8 +4,6 @@ import path from "path";
 import { extractPdf } from "./pdf";
 import { parseLayout, HEURISTIC_WARNING } from "./heuristic";
 import type { HeuristicResult } from "./heuristic";
-import { mapGeminiResponse } from "./gemini";
-import { assignImages, splitGluedSubtitles } from "./images";
 
 /**
  * The example editions aren't committed (they're large). Point
@@ -105,28 +103,6 @@ describe.skipIf(!WINTER)("heuristic parser — Winter 2025", () => {
     expect(a.subtitle).toBe("Social Media and Adolescents");
     expect(a.citations).toMatch(/Mark Zuckerberg Drops Bombshell/);
     expect(a.body).not.toMatch(/^Sources/m);
-  });
-
-  it("uses the layout to fix up a real Gemini reply (glued subtitles, photo choice)", async () => {
-    // Real gemini-3.8-flash output for this PDF, saved as a fixture.
-    const raw = JSON.parse(readFileSync(path.join(__dirname, "__tests__/fixtures/gemini-winter-2025.json"), "utf8"));
-    const { articles } = mapGeminiResponse(raw, { pageCount: 4 });
-    const { ex } = await parse(WINTER!);
-    const images = ex.images.map((im, i) => ({ id: `img${i}`, page: im.page, url: "", width: im.width, height: im.height }));
-    splitGluedSubtitles(articles, res.articles);
-    assignImages(
-      articles,
-      images,
-      res.articles.map((a) => ({ title: a.title, imageId: a.imageIndex === null ? null : `img${a.imageIndex}` })),
-    );
-    const scaling = articles.find((a) => a.title.startsWith("Scaling Up"))!;
-    expect(scaling.title).toBe("Scaling Up");
-    expect(scaling.subtitle).toBe("MA’s Rounding Policy");
-    const byTitle = (t: string) => articles.find((a) => a.title === t)!;
-    expect(byTitle("A Digital Oligarchy").imageId).toBe(`img${find(res, "A Digital Oligarchy")!.imageIndex}`);
-    expect(byTitle("The Hunger Divide").imageId).toBe(`img${find(res, "The Hunger Divide")!.imageIndex}`);
-    expect(byTitle("Inequity Ignited").imageId).not.toBe(byTitle("The Hunger Divide").imageId);
-    expect(byTitle("Scaling Up").imageId).toBeNull();
   });
 
   it("skips mastheads and running headers, and filters out the QR code", () => {

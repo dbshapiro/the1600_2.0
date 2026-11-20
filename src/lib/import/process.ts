@@ -1,18 +1,18 @@
 import "server-only";
-import { randomUUID } from "crypto";
 import { db } from "@/lib/db";
 import { storeFile } from "@/lib/storage";
 import type { Prisma } from "@/generated/prisma/client";
 import { extractPdf } from "./pdf";
-import { combineAsSingle, layoutToParagraphs, parseLayout, type HeuristicResult } from "./heuristic";
+import { bodyFontSize, combineAsSingle, layoutToParagraphs, parseLayout, type HeuristicResult } from "./heuristic";
 import { extractDocx, parseSingleArticleText } from "./docx";
-import { geminiConfigured, parsePdfWithGemini, parseTextWithGemini, type ParseContext } from "./gemini";
-import { assignImages, splitGluedSubtitles } from "./images";
+import { geminiConfigured, organizeWithGemini, type ParseContext } from "./gemini";
+import { buildFromPlan, localChecks, unitsFromLayouts, unitsFromParagraphs, type FlagDraft } from "./organize";
+import { replaceFlagsForFile } from "./flags";
 import { matchCategories, matchEdition } from "./match";
 import { DOCX_MIME, PDF_MIME, readStoredFile } from "./files";
-import { emptyParsedArticle, type ExtractedImage, type PagePreview, type ParsedArticle } from "./types";
+import { emptyParsedArticle, type PagePreview, type ParsedArticle } from "./types";
 
-type Parsed = ParsedArticle & { hasImage?: boolean };
+type Parsed = { article: ParsedArticle; flags: FlagDraft[] };
 type JobWithFiles = Prisma.ImportJobGetPayload<{ include: { files: true } }>;
 type FileRow = JobWithFiles["files"][number];
 
@@ -74,125 +74,140 @@ async function processFile(job: JobWithFiles, file: FileRow, ctx: Ctx) {
   const data = await readStoredFile(file.url);
   const single = job.kind === "SINGLE";
   let parsed: Parsed[] = [];
+  let unplaced: FlagDraft[] = [];
   let editionText = "";
   let source = "heuristic";
-  const images: ExtractedImage[] = [];
+  let geminiError = "";
   const pages: PagePreview[] = [];
   let pageCount: number | null = null;
 
   if (file.mime === PDF_MIME) {
-    const ex = await extractPdf(data);
+    // Step 1: scrape the text (and page previews) ourselves. Images are left
+    // to the manager / the PDF image tool.
+    const ex = await extractPdf(data, { images: false });
     pageCount = ex.pageCount;
-    // Sequential on purpose: the local dev Postgres/storage dislikes bursts.
     for (const p of ex.previews) {
       const url = await storeFile(p.png, `page-${p.page}.png`, "image/png", "imports");
       pages.push({ page: p.page, url, width: p.width, height: p.height });
     }
-    for (const im of ex.images) {
-      const url = await storeFile(im.data, `p${im.page}${im.mime === "image/png" ? ".png" : ".jpg"}`, im.mime, "imports");
-      images.push({ id: randomUUID().slice(0, 12), page: im.page, url, width: im.width, height: im.height, bbox: im.bbox });
-    }
     const heur: HeuristicResult = parseLayout(ex.layouts);
-    const hints = heur.articles.map((a) => ({ title: a.title, imageId: a.imageIndex !== null ? images[a.imageIndex]?.id ?? null : null }));
 
-    let geminiError = "";
+    // Step 2: Gemini organizes the numbered lines into articles.
     if (geminiConfigured()) {
       try {
-        const res = await parsePdfWithGemini(data, file.filename, ctx.gemini, single ? "single" : "full", ex.pageCount);
-        if (!res.articles.length) throw new Error("Gemini found no articles");
-        parsed = splitGluedSubtitles(res.articles, heur.articles);
-        editionText = res.editionText || heur.editionText;
+        const units = unitsFromLayouts(ex.layouts);
+        const plan = await organizeWithGemini(units, ctx.gemini, single ? "single" : "full");
+        const built = buildFromPlan(units, plan, { single, bodySize: bodyFontSize(ex.layouts) });
+        if (!built.articles.length) throw new Error("Gemini found no articles");
+        parsed = built.articles;
+        unplaced = built.unplaced;
+        editionText = built.editionText || heur.editionText;
         source = "gemini";
       } catch (e) {
         geminiError = (e as Error).message;
-        console.error("[import] gemini failed, falling back to heuristic:", geminiError);
+        console.error("[import] gemini failed, falling back to layout rules:", geminiError);
       }
     }
+    // Fallback: the font-size/position rules, no AI.
     if (source === "heuristic") {
       editionText = heur.editionText;
-      if (single) {
-        const one = combineAsSingle(heur);
-        parsed = one
-          ? [{ ...one, imageId: one.imageIndex !== null ? images[one.imageIndex]?.id ?? null : null }]
-          : [parseSingleArticleText(layoutToParagraphs(ex.layouts), { fallbackTitle: stripExt(file.filename) })];
-      } else {
-        parsed = heur.articles.map(({ imageIndex, ...a }) => ({ ...a, imageId: imageIndex !== null ? images[imageIndex]?.id ?? null : null }));
-      }
-      if (geminiError) for (const p of parsed) p.warnings.unshift(`AI parsing failed (${geminiError}); used the layout fallback.`);
+      const fromHeuristic: ParsedArticle[] = single
+        ? [
+            (() => {
+              const one = combineAsSingle(heur);
+              if (one) {
+                const { imageIndex, ...rest } = one;
+                void imageIndex;
+                return rest;
+              }
+              return parseSingleArticleText(layoutToParagraphs(ex.layouts), { fallbackTitle: stripExt(file.filename) });
+            })(),
+          ]
+        : heur.articles.map(({ imageIndex, ...a }) => {
+            void imageIndex;
+            return a;
+          });
+      parsed = fromHeuristic.map((a) => ({ article: { ...a, imageId: null }, flags: localChecks(a.body, a.title) }));
     }
-    parsed = assignImages(parsed, images, hints);
   } else if (file.mime === DOCX_MIME) {
     const ex = await extractDocx(data);
     pageCount = 1;
-    for (const im of ex.images) {
-      const url = await storeFile(im.data, im.mime === "image/png" ? "img.png" : "img.jpg", im.mime, "imports");
-      images.push({ id: randomUUID().slice(0, 12), page: 1, url, width: im.width, height: im.height });
-    }
-    let geminiError = "";
     if (geminiConfigured() && ex.paragraphs.length) {
       try {
-        const res = await parseTextWithGemini(ex.paragraphs.join("\n\n"), ctx.gemini);
-        if (!res.articles.length) throw new Error("Gemini found no article");
-        parsed = res.articles.slice(0, 1);
-        editionText = res.editionText;
+        const units = unitsFromParagraphs(ex.paragraphs, ex.headingIdx);
+        const plan = await organizeWithGemini(units, ctx.gemini, "single", { withPosition: false });
+        const built = buildFromPlan(units, plan, { single: true, bodySize: 11 });
+        if (!built.articles.length) throw new Error("Gemini found no article");
+        parsed = built.articles;
+        unplaced = built.unplaced;
+        editionText = built.editionText;
         source = "gemini";
       } catch (e) {
         geminiError = (e as Error).message;
+        console.error("[import] gemini failed on docx, using simple rules:", geminiError);
       }
     }
     if (source === "heuristic") {
-      parsed = [parseSingleArticleText(ex.paragraphs, { headingIdx: ex.headingIdx, fallbackTitle: stripExt(file.filename) })];
-      if (geminiError) parsed[0].warnings.unshift(`AI parsing failed (${geminiError}); used the simple fallback.`);
+      const a = parseSingleArticleText(ex.paragraphs, { headingIdx: ex.headingIdx, fallbackTitle: stripExt(file.filename) });
+      parsed = [{ article: a, flags: localChecks(a.body, a.title) }];
     }
-    if (images.length === 1) parsed[0].imageId = images[0].id;
-    else if (images.length > 1) parsed[0].warnings.push(`${images.length} images were in the document — pick one.`);
   } else {
     throw new Error("Unsupported file type");
   }
 
-  await db.importFile.update({ where: { id: file.id }, data: { pageCount, pages: asJson(pages), images: asJson(images) } });
+  if (geminiError) {
+    for (const p of parsed) p.article.warnings.unshift(`AI organizing failed (${geminiError}); used the no-AI rules instead. You can retry with AI from the toolbar.`);
+  }
+
+  // ImportFile.images belongs to the PDF image tool, so only touch pages here.
+  await db.importFile.update({ where: { id: file.id }, data: { pageCount, pages: asJson(pages) } });
 
   // Edition: the job's choice wins, else whatever the cover/document says.
   const editionFromText = editionText ? matchEdition(editionText, ctx.editions).edition?.id ?? null : null;
   if (!single && !job.editionId && editionFromText) {
     await db.importJob.update({ where: { id: job.id }, data: { editionId: editionFromText } });
   }
-  const finalize = (p: Parsed, defaults?: Partial<ParsedArticle>): ParsedArticle => {
-    const { hasImage, ...rest } = p;
-    void hasImage;
-    const cats = matchCategories(rest.suggestedCategories, ctx.categories);
+  const finalize = (a: ParsedArticle, defaults?: Partial<ParsedArticle>): ParsedArticle => {
+    const cats = matchCategories(a.suggestedCategories, ctx.categories);
     const categoryIds = [...new Set([...(defaults?.categoryIds ?? []), ...cats.ids])];
-    const warnings = [...rest.warnings];
+    const warnings = [...a.warnings];
     if (editionText && !editionFromText) warnings.push(`Edition “${editionText}” doesn't exist yet — create it or pick another.`);
     return {
       ...emptyParsedArticle(),
-      ...rest,
+      ...a,
       categoryIds,
       editionId: defaults?.editionId ?? job.editionId ?? editionFromText,
       warnings: [...new Set(warnings)],
     };
   };
 
+  const created: { itemId: string; flags: FlagDraft[] }[] = [];
   if (single) {
     // The item was created at upload time (holding the default edition/category).
     const existing = await db.importItem.findFirst({ where: { jobId: job.id, fileId: file.id } });
     const prev = (existing?.data ?? {}) as Partial<ParsedArticle>;
-    const data = finalize(parsed[0] ?? emptyParsedArticle({ title: stripExt(file.filename) }), {
-      categoryIds: prev.categoryIds ?? [],
-      editionId: prev.editionId ?? null,
-    });
-    if (existing) await db.importItem.update({ where: { id: existing.id }, data: { data: asJson(data), source } });
-    else await db.importItem.create({ data: { jobId: job.id, fileId: file.id, source, data: asJson(data) } });
+    const first = parsed[0] ?? { article: emptyParsedArticle({ title: stripExt(file.filename) }), flags: [] };
+    const data = finalize(first.article, { categoryIds: prev.categoryIds ?? [], editionId: prev.editionId ?? null });
+    const item = existing
+      ? await db.importItem.update({ where: { id: existing.id }, data: { data: asJson(data), source } })
+      : await db.importItem.create({ data: { jobId: job.id, fileId: file.id, source, data: asJson(data) } });
+    // In a one-article file, leftover text belongs to that article's review.
+    created.push({ itemId: item.id, flags: [...first.flags, ...unplaced] });
+    unplaced = [];
   } else {
-    // Full edition: replace whatever a previous (failed) attempt left behind.
+    // Full edition: replace whatever a previous attempt left behind (items
+    // already turned into drafts are kept).
+    await replaceFlagsForFile(job.id, file.id, [], []); // clear old flags first
     await db.importItem.deleteMany({ where: { jobId: job.id, fileId: file.id, articleId: null } });
     let order = 0;
     for (const p of parsed) {
-      await db.importItem.create({
-        data: { jobId: job.id, fileId: file.id, sortOrder: order++, source, data: asJson(finalize(p)) },
+      const item = await db.importItem.create({
+        data: { jobId: job.id, fileId: file.id, sortOrder: order++, source, data: asJson(finalize(p.article)) },
       });
+      created.push({ itemId: item.id, flags: p.flags });
     }
   }
+  await replaceFlagsForFile(job.id, file.id, created, unplaced);
 }
 
 function stripExt(name: string) {

@@ -102,7 +102,11 @@ enum ArticleStatus {
 
 model Article {
   id               String        @id @default(cuid())
-  slug             String        @unique
+  // Unique within an edition (URLs are /<edition>/article/<slug>), so two
+  // editions can both have "letter-from-the-editors". Articles with no
+  // edition are kept unique among themselves by the app (src/lib/articles/slugs.ts),
+  // because Postgres treats NULL editions as all different.
+  slug             String
   title            String
   subtitle         String        @default("")
   editionId        String?
@@ -124,7 +128,8 @@ model Article {
   categories ArticleCategory[]
   flags      ContentFlag[]
 
-  @@index([editionId])
+  @@unique([editionId, slug])
+  @@index([slug])
   @@index([status, publishedAt])
 }
 

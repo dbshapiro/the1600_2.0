@@ -10,6 +10,7 @@ const state = {
   articles: [] as Row[],
   writers: [] as Row[],
   categories: [] as Row[],
+  editions: [] as Row[],
   links: { writers: [] as Row[], categories: [] as Row[] },
   defs: [] as Row[],
 };
@@ -31,6 +32,11 @@ vi.mock("../db", () => {
           categories: state.links.categories.filter((l) => l.articleId === a.id),
         };
       },
+      // Slug checks are scoped to an edition (null = articles with no edition).
+      findFirst: async ({ where }: { where: { slug: string; editionId: string | null } }) => {
+        const a = state.articles.find((r) => r.slug === where.slug && (r.editionId ?? null) === where.editionId);
+        return a ? { id: a.id } : null;
+      },
       create: async ({ data }: { data: Record<string, unknown> }) => {
         const row = { id: `a${++n}`, ...data };
         state.articles.push(row);
@@ -46,7 +52,7 @@ vi.mock("../db", () => {
     category: {
       count: async ({ where }: { where: { id: { in: string[] } } }) => state.categories.filter((w) => where.id.in.includes(w.id)).length,
     },
-    edition: { findUnique: async () => null },
+    edition: { findUnique: async ({ where }: { where: { id: string } }) => state.editions.find((e) => e.id === where.id) ?? null },
     media: { findUnique: async () => null },
     articleWriter: linkModel("writers"),
     articleCategory: linkModel("categories"),
@@ -72,6 +78,7 @@ beforeEach(() => {
   state.articles = [{ id: "existing", slug: "big-news", title: "Big News", status: "DRAFT", publishedAt: null, customValues: {} }];
   state.writers = [{ id: "w1" }, { id: "w2" }];
   state.categories = [{ id: "c1" }];
+  state.editions = [{ id: "winter" }, { id: "spring" }];
   state.links = { writers: [], categories: [] };
   state.defs = [
     { id: "d1", key: "title", label: "Title", type: "TEXT", builtIn: true, required: true },
@@ -91,6 +98,20 @@ describe("saveArticle", () => {
     const r = await saveArticle({ title: "Big News!" });
     expect(r.ok && r.article.slug).toBe("big-news-2");
     expect(r.ok && r.created).toBe(true);
+  });
+
+  it("allows the same slug in a different edition, but not twice in one edition", async () => {
+    state.articles.push({ id: "w", slug: "letter-from-the-editors", title: "x", editionId: "winter", status: "DRAFT", publishedAt: null, customValues: {} });
+    const spring = await saveArticle({ title: "Letter from the Editors", editionId: "spring" });
+    expect(spring.ok && spring.article.slug).toBe("letter-from-the-editors");
+    const winter = await saveArticle({ title: "Letter from the Editors", editionId: "winter" });
+    expect(winter.ok && winter.article.slug).toBe("letter-from-the-editors-2");
+  });
+
+  it("gets a -2 suffix when moved into an edition that already uses its slug", async () => {
+    state.articles.push({ id: "w", slug: "big-news", title: "x", editionId: "winter", status: "DRAFT", publishedAt: null, customValues: {} });
+    const r = await saveArticle({ id: "existing", title: "Big News", editionId: "winter" });
+    expect(r.ok && r.article.slug).toBe("big-news-2");
   });
 
   it("keeps its own slug on update (no -2 suffix against itself)", async () => {

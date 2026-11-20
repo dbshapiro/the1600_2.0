@@ -2,6 +2,7 @@ import "server-only";
 import { Prisma } from "../../generated/prisma/client";
 import { db } from "../db";
 import { slugify, uniqueSlug } from "../slug";
+import { slugTakenInEdition } from "./slugs";
 import {
   articleInputSchema,
   cleanCustomValues,
@@ -113,10 +114,9 @@ export async function saveArticle(rawInput: unknown): Promise<SaveArticleResult>
     if (merged.imageId && !image) return fail("The selected image no longer exists.", { image: "Upload it again" });
 
     const wantedSlug = normalizeSlug(input.slug) ?? existing?.slug ?? slugify(merged.title);
-    const slug = await uniqueSlug(wantedSlug, async (s) => {
-      const hit = await tx.article.findUnique({ where: { slug: s }, select: { id: true } });
-      return !!hit && hit.id !== existing?.id;
-    });
+    // Unique within the article's (new) edition; moving to an edition that
+    // already uses this slug gets a "-2" suffix.
+    const slug = await uniqueSlug(wantedSlug, slugTakenInEdition(tx, merged.editionId, existing?.id));
 
     const publishedAt =
       merged.status === "PUBLISHED" && !existing?.publishedAt ? new Date() : (existing?.publishedAt ?? null);

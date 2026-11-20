@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { textToDoc } from "@/lib/richtext";
 import { uniqueSlug } from "@/lib/slug";
+import { slugTakenInEdition } from "@/lib/articles/slugs";
 import type { Prisma } from "@/generated/prisma/client";
 import { cleanWriterName, matchWriter, type WriterLike } from "./match";
 import type { ParsedArticle } from "./types";
@@ -60,14 +61,16 @@ export async function commitJob(jobId: string): Promise<{ results: CommitResult;
         // image: chosen by the manager (upload button or the PDF image tool)
         const imageId = data.mediaId ?? null;
 
-        const editionId = data.editionId === undefined ? job.editionId : data.editionId;
-        const slug = await uniqueSlug(data.title, async (s) => !!(await tx.article.findUnique({ where: { slug: s }, select: { id: true } })));
+        const wantedEdition = data.editionId === undefined ? job.editionId : data.editionId;
+        const editionId = wantedEdition && validEditionIds.has(wantedEdition) ? wantedEdition : null;
+        // Slugs only need to be unique within the edition (URLs include it).
+        const slug = await uniqueSlug(data.title, slugTakenInEdition(tx, editionId));
         const article = await tx.article.create({
           data: {
             slug,
             title: data.title.trim(),
             subtitle: data.subtitle?.trim() ?? "",
-            editionId: editionId && validEditionIds.has(editionId) ? editionId : null,
+            editionId,
             imageId,
             imageCaption: data.imageCaption ?? "",
             imageAttribution: data.imageAttribution ?? "",

@@ -4,6 +4,8 @@ import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { revalidateSite } from "@/lib/revalidate";
 import { saveArticle, type SaveArticleResult } from "@/lib/articles/save";
+import { slugTakenInEdition } from "@/lib/articles/slugs";
+import { uniqueSlug } from "@/lib/slug";
 import { attempt, zodMessage, type ActionResult } from "@/lib/articles/result";
 
 /** Editor save. `input` is validated inside saveArticle (zod). */
@@ -66,8 +68,17 @@ export async function bulkArticlesAction(input: BulkInput): Promise<ActionResult
         break;
       }
       case "setEdition": {
-        const r = await db.article.updateMany({ where: { id: { in: b.ids } }, data: { editionId: b.editionId } });
-        message = b.editionId ? `Set edition on ${s(r.count)}.` : `Cleared edition on ${s(r.count)}.`;
+        // One at a time: slugs are unique per edition, so an article whose slug
+        // is already used in the target edition gets a "-2" suffix.
+        const rows = await db.article.findMany({ where: { id: { in: b.ids } }, select: { id: true, slug: true } });
+        const renamed: string[] = [];
+        for (const a of rows) {
+          const slug = await uniqueSlug(a.slug, slugTakenInEdition(db, b.editionId, a.id));
+          await db.article.update({ where: { id: a.id }, data: { editionId: b.editionId, slug } });
+          if (slug !== a.slug) renamed.push(`${a.slug} → ${slug}`);
+        }
+        message = (b.editionId ? `Set edition on ${s(rows.length)}.` : `Cleared edition on ${s(rows.length)}.`) +
+          (renamed.length ? ` Renamed to avoid duplicate URLs: ${renamed.join(", ")}.` : "");
         break;
       }
       case "publish": {

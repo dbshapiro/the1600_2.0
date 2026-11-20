@@ -20,13 +20,29 @@ import { articlePathFor } from "@/lib/urls";
  * URL (see src/lib/urls.ts) we permanently redirect, so old links keep working
  * after an article moves edition or category.
  */
-// `cache` lets generateMetadata and the page share one DB query per request.
-const getArticle = cache((slug: string) =>
-  db.article.findFirst({ where: { slug, status: "PUBLISHED" }, include: articleInclude }),
-);
+/**
+ * Slugs are unique per edition, so look up by (edition, slug) first: the
+ * edition from the URL, or "no edition" for /article/<slug> and /game/<slug>.
+ * If that misses (an old link, or the article moved to another edition), fall
+ * back to the newest published article with that slug; the canonical check
+ * below then redirects to its real URL.
+ * `cache` lets generateMetadata and the page share these queries per request.
+ */
+const getArticle = cache(async (slug: string, editionSlug: string | null) => {
+  const exact = await db.article.findFirst({
+    where: { slug, status: "PUBLISHED", ...(editionSlug ? { edition: { slug: editionSlug } } : { editionId: null }) },
+    include: articleInclude,
+  });
+  if (exact) return exact;
+  return db.article.findFirst({
+    where: { slug, status: "PUBLISHED" },
+    orderBy: [{ edition: { sortOrder: "desc" } }, { publishedAt: "desc" }],
+    include: articleInclude,
+  });
+});
 
-export async function articleMetadata(slug: string): Promise<Metadata> {
-  const a = await getArticle(slug);
+export async function articleMetadata(slug: string, editionSlug: string | null): Promise<Metadata> {
+  const a = await getArticle(slug, editionSlug);
   if (!a) return {};
   const description = a.subtitle || undefined;
   const images = a.image ? [{ url: a.image.url, width: a.image.width ?? undefined, height: a.image.height ?? undefined }] : undefined;
@@ -48,8 +64,8 @@ export async function articleMetadata(slug: string): Promise<Metadata> {
 
 const IMAGE_GROUP = new Set(["image", "imageCaption", "imageAttribution"]);
 
-export async function ArticlePage({ slug, requestedPath }: { slug: string; requestedPath: string }) {
-  const article = await getArticle(slug);
+export async function ArticlePage({ slug, editionSlug, requestedPath }: { slug: string; editionSlug: string | null; requestedPath: string }) {
+  const article = await getArticle(slug, editionSlug);
   if (!article) notFound();
   const canonical = articlePathFor(article);
   if (canonical !== requestedPath) permanentRedirect(canonical);

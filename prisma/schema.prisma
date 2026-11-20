@@ -122,6 +122,7 @@ model Article {
 
   writers    ArticleWriter[]
   categories ArticleCategory[]
+  flags      ContentFlag[]
 
   @@index([editionId])
   @@index([status, publishedAt])
@@ -274,4 +275,40 @@ model ImportItem {
   data      Json
   articleId String? // set once a draft article has been created
   createdAt DateTime  @default(now())
+
+  flags ContentFlag[]
+}
+
+// ---------- Review flags ----------
+
+enum FlagKind {
+  MISSING_TEXT // the AI thinks text is missing here (cut-off sentence, column break…)
+  UNPLACED_TEXT // text from the PDF that wasn't put into any article
+  OTHER
+}
+
+// Admin-only notes like "text may be missing here". Never shown on the public
+// site. They stay until someone marks them resolved, so closing the tab or
+// coming back days later doesn't lose them. A flag starts on an ImportItem and
+// is linked to the Article once a draft is created from it.
+model ContentFlag {
+  id           String      @id @default(cuid())
+  kind         FlagKind    @default(MISSING_TEXT)
+  field        String      @default("body") // which field it's about: body, title, citations…
+  message      String // human-readable explanation
+  // Exact text right before the problem spot, so the editor can find and
+  // highlight it even after the manager edits elsewhere.
+  anchorText   String      @default("")
+  importItemId String?
+  importItem   ImportItem? @relation(fields: [importItemId], references: [id], onDelete: SetNull)
+  importJobId  String? // for UNPLACED_TEXT flags that belong to no article yet
+  articleId    String?
+  article      Article?    @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  resolvedAt   DateTime?
+  resolvedBy   String?
+  createdAt    DateTime    @default(now())
+
+  @@index([articleId, resolvedAt])
+  @@index([importItemId])
+  @@index([importJobId])
 }

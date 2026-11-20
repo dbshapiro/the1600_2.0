@@ -81,7 +81,9 @@ export function ArticleCard({
       <div className={["flex min-w-0 flex-col gap-1.5", side ? "flex-1 md:justify-start" : ""].join(" ")}>
         {showKicker && article.category && (
           <p className="font-ui text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-accent">
-            {article.category.name}
+            <Link href={`/category/${article.category.slug}`} className="hover:underline">
+              {article.category.name}
+            </Link>
           </p>
         )}
         {show.title && (

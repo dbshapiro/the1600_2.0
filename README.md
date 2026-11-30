@@ -25,7 +25,7 @@ The first build takes a few minutes. When the log shows `Starting The 1600 on po
 | Admin | http://localhost:3000/admin |
 | Login | `admin@the1600.local` / `change-me-please` |
 
-The site starts empty (default sections and two editions, Winter 2025 and Spring 2025, are pre-created).
+The site starts empty.
 
 ### Try it with a real edition
 

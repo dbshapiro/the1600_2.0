@@ -1,6 +1,6 @@
 # The 1600 — student newspaper website + CMS
 
-The website and content-management system for *The 1600*, Marin Academy's student newspaper.
+The website and content-management system for *The 1600*, a student newspaper.
 
 - **Public site** (`/`): a newspaper-style front page, section menus with sub-sections, article pages, writer pages, and edition pages.
 - **Admin** (`/admin`): the site manager edits everything — articles (with custom fields), writers, categories, editions, the homepage layout (drag-and-drop grid with saved snapshots), colors, fonts and logo.

@@ -9,15 +9,14 @@
  * positions and sizes), so the rest of the import (Gemini organizing, the
  * no-AI rules, flags) works unchanged.
  *
- * Two problems to fix, because Tesseract's own lines can't be trusted on
- * newspaper pages:
- *  1. it splits one printed line into several when the baseline wobbles, so
- *     rowsFromWords() regroups all words into rows by baseline;
- *  2. it reads straight across neighbouring columns ("…put into place After
- *     talking with… In mid-September…"). Column gaps here can be narrower
- *     than the stretched spaces in justified text, so splitPageIntoColumns()
- *     looks at the page image instead: it cuts only where there's a strip of
- *     blank paper running down through the lines above and below.
+ * Newspaper pages need help, because Tesseract drops and mixes up words when
+ * it reads several tight columns at once:
+ *  1. findCells() finds the column gaps in the page image, and each column is
+ *     read on its own. (Gap width can't be used on single lines: the spaces in
+ *     justified text are often wider than the gap between columns.)
+ *  2. rowsFromWords() regroups words into printed lines by baseline.
+ *  3. groupIntoBlocks() puts lines in column order. The AI answers with line
+ *     ranges, so lines numbered across the page would mix up articles.
  */
 import "server-only";
 import { createRequire } from "module";
@@ -38,7 +37,22 @@ export type OcrWord = { text: string; confidence: number; x0: number; y0: number
 export type OcrLine = { words: OcrWord[]; rowHeight: number; confidence: number };
 
 /** A run of words from one OCR line that belongs to one column. Units: pixels. */
-export type Segment = { text: string; x0: number; y0: number; x1: number; y1: number; height: number; confidence: number };
+export type Segment = { text: string; x0: number; y0: number; x1: number; y1: number; height: number; confidence: number; words: OcrWord[] };
+
+function toSegment(ws: OcrWord[], height: number): Segment {
+  const words = [...ws].sort((a, b) => a.x0 - b.x0);
+  const chars = words.reduce((n, w) => n + w.text.length, 0);
+  return {
+    text: words.map((w) => w.text).join(" "),
+    x0: Math.min(...words.map((w) => w.x0)),
+    y0: Math.min(...words.map((w) => w.y0)),
+    x1: Math.max(...words.map((w) => w.x1)),
+    y1: Math.max(...words.map((w) => w.y1)),
+    height,
+    confidence: words.reduce((n, w) => n + w.confidence * w.text.length, 0) / Math.max(1, chars),
+    words,
+  };
+}
 
 /**
  * Regroup words into visual rows. Tesseract's own lines can't be trusted:
@@ -85,6 +99,7 @@ export type ClearChannel = (x0: number, x1: number, y0: number, y1: number, minW
  */
 export function splitPageIntoColumns(rows: OcrLine[], clear: ClearChannel): Segment[] {
   const segments: Segment[] = [];
+  const bodyHeight = median(rows.flatMap((r) => r.words.map(() => r.rowHeight)));
   for (const row of rows) {
     const words = [...row.words].sort((a, b) => a.x0 - b.x0);
     if (!words.length) continue;
@@ -94,21 +109,12 @@ export function splitPageIntoColumns(rows: OcrLine[], clear: ClearChannel): Segm
     // Look mostly downward OR mostly upward: a headline often has a full-width
     // line above it (a dateline) but a clean column gap below, and a column's
     // last line has the gap above it but maybe a full-width rule below.
+    // Headlines can sit right under a horizontal rule, so barely look past them.
+    const near = h > bodyHeight * 1.5 ? h * 0.2 : h;
     const clearHere = (x0: number, x1: number, minWidth: number) =>
-      clear(x0, x1, rowTop - h, rowBottom + h * 3, minWidth) || clear(x0, x1, rowTop - h * 3, rowBottom + h, minWidth);
+      clear(x0, x1, rowTop - near, rowBottom + h * 3, minWidth) || clear(x0, x1, rowTop - h * 3, rowBottom + near, minWidth);
     let cur: OcrWord[] = [words[0]];
-    const flush = () => {
-      const chars = cur.reduce((n, w) => n + w.text.length, 0);
-      segments.push({
-        text: cur.map((w) => w.text).join(" "),
-        x0: Math.min(...cur.map((w) => w.x0)),
-        y0: Math.min(...cur.map((w) => w.y0)),
-        x1: Math.max(...cur.map((w) => w.x1)),
-        y1: Math.max(...cur.map((w) => w.y1)),
-        height: h,
-        confidence: cur.reduce((n, w) => n + w.confidence * w.text.length, 0) / Math.max(1, chars),
-      });
-    };
+    const flush = () => segments.push(toSegment(cur, h));
     for (let i = 1; i < words.length; i++) {
       const a = words[i - 1];
       const b = words[i];
@@ -166,31 +172,171 @@ export function looksLikeText(seg: Segment): boolean {
   return true;
 }
 
-/** Turn OCR words (pixels) into the PageLayout lines the importer uses (points). */
+const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
+const baselineOf = (seg: Segment) => median(seg.words.map((w) => w.baseline));
+
+type Block = { rows: Segment[]; x0: number; x1: number; h: number };
+const makeBlock = (rows: Segment[]): Block => ({
+  rows,
+  x0: Math.min(...rows.map((r) => r.x0)),
+  x1: Math.max(...rows.map((r) => r.x1)),
+  h: median(rows.map((r) => r.height)),
+});
+
+/**
+ * Rebuild the page's text boxes: each block is one column of one size of
+ * text, top to bottom. This ORDER matters: the AI answers with line ranges
+ * ("L100 to L160"), so if lines were numbered straight across the page, every
+ * range would sweep in the columns next door.
+ */
+export function groupIntoBlocks(segments: Segment[]): Segment[][] {
+  let blocks: Block[] = [];
+  // 1. Chain each line onto the column directly above it.
+  for (const seg of [...segments].sort((a, b) => baselineOf(a) - baselineOf(b) || a.x0 - b.x0)) {
+    let best: Block | null = null;
+    let bestOverlap = 0;
+    for (const b of blocks) {
+      const dy = baselineOf(seg) - baselineOf(b.rows[b.rows.length - 1]);
+      if (dy < b.h * 0.5 || dy > b.h * 1.9) continue;
+      if (Math.abs(seg.height - b.h) > 0.25 * Math.max(seg.height, b.h)) continue;
+      // Once a column's width is known, a line sticking out of it isn't part of it.
+      if (b.rows.length >= 3 && (seg.x0 < b.x0 - b.h * 1.5 || seg.x1 > b.x1 + b.h * 1.5)) continue;
+      const overlap = Math.min(seg.x1, b.x1) - Math.max(seg.x0, b.x0);
+      if (overlap < 0.6 * Math.min(seg.x1 - seg.x0, b.x1 - b.x0) || overlap <= bestOverlap) continue;
+      best = b;
+      bestOverlap = overlap;
+    }
+    if (best) Object.assign(best, makeBlock([...best.rows, seg]));
+    else blocks.push(makeBlock([seg]));
+  }
+  // 2. Put stray words back into the line of the column they sit inside.
+  for (const small of blocks.filter((b) => b.rows.length <= 2)) {
+    const host = blocks.find(
+      (b) =>
+        b !== small &&
+        b.rows.length >= 3 &&
+        Math.abs(small.h - b.h) <= 0.35 * Math.max(small.h, b.h) &&
+        small.x0 >= b.x0 - b.h * 0.5 &&
+        small.x1 <= b.x1 + b.h * 0.5 &&
+        small.rows.every((r) => b.rows.some((o) => Math.abs(baselineOf(o) - baselineOf(r)) <= b.h * 0.6)),
+    );
+    if (!host) continue;
+    for (const r of small.rows) {
+      const dist = (o: Segment) => Math.abs(baselineOf(o) - baselineOf(r));
+      const i = host.rows.reduce((m, o, k) => (dist(o) < dist(host.rows[m]) ? k : m), 0);
+      host.rows[i] = toSegment([...host.rows[i].words, ...r.words], host.rows[i].height);
+    }
+    blocks = blocks.filter((b) => b !== small);
+  }
+  // 3. Blocks starting at about the same height go left to right.
+  const band = (b: Block) => Math.round(b.rows[0].y0 / (8 * SCALE));
+  return blocks.sort((a, b) => band(a) - band(b) || a.x0 - b.x0).map((b) => b.rows);
+}
+
+/** Turn OCR words (pixels) into the PageLayout lines the importer uses (points), column by column. */
 export function ocrToLayoutLines(words: OcrWord[], clear: ClearChannel): (TextLine & { confidence: number })[] {
-  const lines = rowsFromWords(words);
-  const out: (TextLine & { confidence: number })[] = [];
-  let block = 0;
-  {
-    for (const seg of splitPageIntoColumns(lines, clear).filter(looksLikeText)) {
-      out.push({
+  return groupIntoBlocks(splitPageIntoColumns(rowsFromWords(words), clear)).flatMap((rows, block) => {
+    // Inside a real column, keep short lines ("150," or "voted.") that would
+    // look like photo noise on their own.
+    const good = rows.filter(looksLikeText).length;
+    const isColumn = good >= 3 && good >= rows.length * 0.6;
+    return rows
+      .filter((seg) => looksLikeText(seg) || (isColumn && seg.confidence >= 45))
+      .map((seg) => ({
         text: seg.text.replace(/\s+/g, " ").trim(),
         // Row height ≈ font size; good enough to tell headlines from body text.
         size: Math.round((seg.height / SCALE) * 10) / 10,
         font: "OCR",
         bold: false,
         italic: false,
-        block: block++,
+        block,
         x0: seg.x0 / SCALE,
         y0: seg.y0 / SCALE,
         x1: seg.x1 / SCALE,
         y1: seg.y1 / SCALE,
         confidence: Math.round(seg.confidence),
-      });
+      }));
+  });
+}
+
+export type Cell = { x0: number; y0: number; x1: number; y1: number };
+
+/**
+ * Cut the page into single-column pieces using only the image, so Tesseract
+ * can read one column at a time (it drops and garbles words when it reads
+ * several tight columns at once).
+ *
+ * A separator is a blank strip at least ~0.9% of the page wide and ~6% of the
+ * page tall: too tall to be a gap between words, which the next lines cover.
+ * Between any two heights where separators start or stop, the active ones
+ * divide the page into cells; cells with the same sides are joined vertically.
+ */
+export function findCells(gray: Uint8Array | Uint8ClampedArray, width: number, height: number, inkBelow = 150): Cell[] {
+  const minW = Math.max(6, Math.round(width * 0.009));
+  const minH = Math.round(height * 0.06);
+  // blankFor[x] = how many rows the strip starting at x has been blank so far.
+  const blankFor = new Int32Array(width);
+  const found: { x: number; y0: number; y1: number }[] = [];
+  const rowInk = new Int32Array(width + 1);
+  for (let y = 0; y <= height; y++) {
+    if (y < height) for (let x = 0; x < width; x++) rowInk[x + 1] = rowInk[x] + (gray[y * width + x] < inkBelow ? 1 : 0);
+    for (let x = 0; x + minW <= width; x++) {
+      if (y < height && rowInk[x + minW] === rowInk[x]) blankFor[x]++;
+      else {
+        if (blankFor[x] >= minH) found.push({ x: x + minW / 2, y0: y - blankFor[x], y1: y });
+        blankFor[x] = 0;
+      }
     }
   }
-  // Top-to-bottom, then left-to-right — the same rough order a PDF text layer has.
-  return out.sort((a, b) => Math.round(a.y0) - Math.round(b.y0) || a.x0 - b.x0);
+  // A column gap has text close by on BOTH sides over a good stretch; plain
+  // white space (beside a headline, say) doesn't, so it isn't a column gap.
+  const reach = Math.round(minW * 3);
+  const inkIn = (y: number, from: number, to: number) => {
+    for (let x = Math.max(0, from); x < Math.min(width, to); x++) if (gray[y * width + x] < inkBelow) return true;
+    return false;
+  };
+  const gaps = found.filter((f) => {
+    const x = Math.round(f.x);
+    const rows: number[] = [];
+    for (let y = f.y0; y < f.y1; y++) if (inkIn(y, x - reach, x) && inkIn(y, x, x + reach)) rows.push(y);
+    const span = rows.length ? rows[rows.length - 1] - rows[0] : 0;
+    return span >= minH * 0.8 && rows.length >= span * 0.2;
+  });
+  // Keep the tallest strip of each gap.
+  const seps: typeof found = [];
+  for (const f of gaps.sort((a, b) => b.y1 - b.y0 - (a.y1 - a.y0))) {
+    const near = seps.some((k) => Math.abs(k.x - f.x) < minW * 2.5 && Math.min(k.y1, f.y1) - Math.max(k.y0, f.y0) > (f.y1 - f.y0) * 0.3);
+    if (!near) seps.push(f);
+  }
+  const ys = [...new Set([0, height, ...seps.flatMap((k) => [k.y0, k.y1])])].sort((a, b) => a - b);
+  const cells: Cell[] = [];
+  let open = new Map<string, Cell>();
+  for (let i = 0; i + 1 < ys.length; i++) {
+    const active = seps.filter((k) => k.y0 <= ys[i] && k.y1 >= ys[i + 1]).map((k) => Math.round(k.x));
+    const xs = [...new Set([0, width, ...active])].sort((a, b) => a - b);
+    const next = new Map<string, Cell>();
+    for (let j = 0; j + 1 < xs.length; j++) {
+      const key = `${xs[j]}-${xs[j + 1]}`;
+      const cell = open.get(key) ?? { x0: xs[j], x1: xs[j + 1], y0: ys[i], y1: ys[i + 1] };
+      if (!open.has(key)) cells.push(cell);
+      cell.y1 = ys[i + 1];
+      next.set(key, cell);
+    }
+    open = next;
+  }
+  // Drop blank cells and slivers; trim the rest to their ink.
+  return cells.flatMap((c) => {
+    let [x0, x1, y0, y1] = [width, 0, height, 0];
+    for (let y = c.y0; y < c.y1; y++)
+      for (let x = c.x0; x < c.x1; x++)
+        if (gray[y * width + x] < inkBelow) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+    return x1 - x0 < minW || y1 - y0 < 8 ? [] : [{ x0, x1: x1 + 1, y0, y1: y1 + 1 }];
+  });
 }
 
 type Worker = Awaited<ReturnType<typeof import("tesseract.js")["createWorker"]>>;
@@ -237,19 +383,36 @@ export async function ocrImageOnlyPages(
       const pix = doc.loadPage(layout.page - 1).toPixmap(mupdf.Matrix.scale(SCALE, SCALE), mupdf.ColorSpace.DeviceGray, false, true);
       const png = pix.asPNG();
       const clear = inkChannels(pix.getPixels(), pix.getWidth(), pix.getHeight());
-      const res = await withTimeout(worker.recognize(Buffer.from(png), {}, { blocks: true }), 180_000, `Reading page ${layout.page} with OCR took too long`);
-      const words: OcrWord[] = (res.data.blocks ?? []).flatMap((b) =>
-        b.paragraphs.flatMap((p) =>
-          p.lines.flatMap((l) => {
-            const h = l.rowAttributes?.rowHeight || l.bbox.y1 - l.bbox.y0;
-            // Baseline at the word's middle (the line's baseline can be slightly sloped).
-            const b = l.baseline;
-            const at = (x: number) => (b && b.x1 !== b.x0 ? b.y0 + ((b.y1 - b.y0) * (x - b.x0)) / (b.x1 - b.x0) : (b?.y0 ?? l.bbox.y1));
-            return l.words.map((w) => ({ text: w.text, confidence: w.confidence, ...w.bbox, h, baseline: at((w.bbox.x0 + w.bbox.x1) / 2) }));
-          }),
-        ),
-      );
-      const lines = ocrToLayoutLines(words, clear);
+      const [W, H] = [pix.getWidth(), pix.getHeight()];
+      const pad = 12; // a little white border helps Tesseract
+      const lines: (TextLine & { confidence: number })[] = [];
+      const image = Buffer.from(png);
+      for (const c of findCells(pix.getPixels(), W, H).sort((a, b) => Math.round(a.y0 / 33) - Math.round(b.y0 / 33) || a.x0 - b.x0)) {
+        const left = Math.max(0, c.x0 - pad);
+        const top = Math.max(0, c.y0 - pad);
+        const rectangle = { left, top, width: Math.min(W, c.x1 + pad) - left, height: Math.min(H, c.y1 + pad) - top };
+        const res = await withTimeout(worker.recognize(image, { rectangle }, { blocks: true }), 180_000, `Reading page ${layout.page} with OCR took too long`);
+        const words: OcrWord[] = (res.data.blocks ?? []).flatMap((b) =>
+          b.paragraphs.flatMap((p) =>
+            p.lines.flatMap((l) => {
+              const h = l.rowAttributes?.rowHeight || l.bbox.y1 - l.bbox.y0;
+              // Baseline at the word's middle (the line's baseline can be slightly sloped).
+              const b = l.baseline;
+              const at = (x: number) => (b && b.x1 !== b.x0 ? b.y0 + ((b.y1 - b.y0) * (x - b.x0)) / (b.x1 - b.x0) : (b?.y0 ?? l.bbox.y1));
+              return l.words.map((w) => ({ text: w.text, confidence: w.confidence, ...w.bbox, h, baseline: at((w.bbox.x0 + w.bbox.x1) / 2) }));
+            }),
+          ),
+        )
+          // The border can catch slices of neighbouring lines; leave those out.
+          .filter((w) => {
+            const [cx, cy] = [(w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2];
+            return cx >= c.x0 && cx <= c.x1 && cy >= c.y0 && cy <= c.y1;
+          });
+        const offset = lines.length ? lines[lines.length - 1].block + 1 : 0;
+        // A narrow cell is one column already: never split its (stretched) lines.
+        const inCell: ClearChannel = c.x1 - c.x0 < W * 0.3 ? () => false : clear;
+        lines.push(...ocrToLayoutLines(words, inCell).map((l) => ({ ...l, block: l.block + offset })));
+      }
       if (lines.length) confidences.push(lines.reduce((s, l) => s + l.confidence, 0) / lines.length);
       replaced.set(layout.page, { ...layout, lines });
     }

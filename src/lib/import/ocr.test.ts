@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "fs";
 import path from "path";
-import { inkChannels, looksLikeText, rowsFromWords, splitPageIntoColumns, type OcrWord } from "./ocr";
+import { findCells, groupIntoBlocks, inkChannels, looksLikeText, rowsFromWords, splitPageIntoColumns, type OcrWord } from "./ocr";
 import { lowConfidenceFlags, type Unit } from "./organize";
 
 const w = (text: string, x0: number, x1: number, baseline: number, h = 20, confidence = 95): OcrWord => ({
@@ -53,8 +53,38 @@ describe("splitPageIntoColumns (blank-paper test)", () => {
   });
 });
 
+describe("findCells", () => {
+  it("separates two columns under a shared headline", () => {
+    const [W, H] = [1000, 1000];
+    const gray = new Uint8Array(W * H).fill(255);
+    const ink = (x0: number, x1: number, y0: number, y1: number) => {
+      for (let y = y0; y < y1; y++) gray.fill(0, y * W + x0, y * W + x1);
+    };
+    ink(50, 950, 50, 90); // headline across both columns
+    for (let y = 120; y < 900; y += 24) {
+      ink(50, 490, y, y + 14);
+      ink(510, 950, y, y + 14);
+    }
+    const cells = findCells(gray, W, H);
+    expect(cells.map((c) => [c.x0, c.x1])).toEqual([[50, 950], [50, 490], [510, 950]]);
+    expect(cells[0].y1).toBe(90);
+  });
+});
+
+describe("groupIntoBlocks", () => {
+  it("reads down each column instead of across the page", () => {
+    const rows = [0, 1, 2, 3].flatMap((i) => [w(`left${i}`, 0, 200, 100 + i * 25), w(`right${i}`, 230, 430, 100 + i * 25)]);
+    const gray = new Uint8Array(500 * 300).fill(255);
+    const segs = splitPageIntoColumns(rowsFromWords(rows), inkChannels(gray, 500, 300));
+    expect(groupIntoBlocks(segs).map((b) => b.map((r) => r.text))).toEqual([
+      ["left0", "left1", "left2", "left3"],
+      ["right0", "right1", "right2", "right3"],
+    ]);
+  });
+});
+
 describe("looksLikeText", () => {
-  const seg = (text: string, confidence = 95) => ({ text, x0: 0, y0: 0, x1: 1, y1: 1, height: 20, confidence });
+  const seg = (text: string, confidence = 95) => ({ text, x0: 0, y0: 0, x1: 1, y1: 1, height: 20, confidence, words: [] });
   it("drops photo noise and keeps real words", () => {
     expect(looksLikeText(seg("J J. 4 [ | 2", 50))).toBe(false);
     expect(looksLikeText(seg("Sat i", 40))).toBe(false);
@@ -88,10 +118,15 @@ describe.skipIf(!FALL)("OCR on the Fall 2026 (image-only) PDF", () => {
     const r = await ocrImageOnlyPages(data, ex.layouts);
     expect(r.ocrPages).toEqual([1, 2, 3, 4]);
     expect(r.confidence).toBeGreaterThan(80);
-    const p1 = r.layouts[0].lines.map((l) => l.text);
-    // Columns from three different stories that sit side by side must not be glued together.
-    expect(p1).toContain("this year at Marin Academy, requiring");
-    expect(p1.some((t) => t.includes("requiring") && t.includes("accommodation"))).toBe(false);
-    expect(p1.some((t) => t.startsWith("lawsuit filed against seven"))).toBe(true);
+    const text = r.layouts.map((l) => l.lines.map((x) => x.text).join(" "));
+    // Checked by eye against the printed pages: each runs over several lines of one column.
+    expect(text[0]).toContain("requiring students to remain in class until the official end of the block");
+    expect(text[0]).toContain("with learning profiles feel more noticeable when they are taking additional time.");
+    // Two headlines side by side are separate lines.
+    expect(r.layouts[0].lines.map((l) => l.text)).toContain("Reflections After");
+    expect(text[1]).toContain("In my freshman year at Marin Academy, this newspaper published an article about");
+    expect(text[1]).toContain("must consider what it means to protect");
+    expect(text[2]).toContain("There have been many whispers, hopes, and questions echoing around the theater building.");
+    expect(text[3]).toContain("The University of California is reconsidering standardized testing after thousands of UC STEM faculty");
   }, 180_000);
 });

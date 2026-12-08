@@ -30,7 +30,7 @@ export function splitWriters(byline: string): string[] {
   for (const part of parts) {
     // Commas separate names only when what precedes the comma ends in a class
     // year ("A ‘27, B ‘28"); otherwise the comma introduces a title.
-    const pieces = part.split(/(?<=[‘’'`]\s?\d{2})\s*,\s*/);
+    const pieces = part.split(/(?<=(?:[‘’'`]\s?|\s["“”*´.]?)\d{2})\s*,\s*/);
     for (const p of pieces) {
       // "A, B" with no years and no title words: two short names
       const sub = p.split(/\s*,\s*/);
@@ -58,6 +58,8 @@ export function cleanWriterName(raw: string): { name: string; title: string } {
   let s = raw.replace(/\s+/g, " ").trim().replace(/^(by|written by)\s+/i, "");
   s = s.replace(/\s*\(?class of \d{2,4}\)?/i, "");
   s = s.replace(CLASS_YEAR, "");
+  // OCR often misreads or drops the apostrophe: "Amara David 29", "Eli Portnoy "27".
+  s = s.replace(/\s+["“”*´.]?\s?\d{2}(?=\s*(,|$))/g, "");
   let title = "";
   const comma = s.indexOf(",");
   if (comma > 0) {

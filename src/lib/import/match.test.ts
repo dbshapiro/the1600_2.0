@@ -133,3 +133,12 @@ describe("single article text (Word fallback)", () => {
     });
   });
 });
+
+describe("class years misread by OCR", () => {
+  it.each(["Amara David 29", "Amara David “29", 'Amara David "29', "Amara David *29", "Amara David ‘29"])("%s", (raw) => {
+    expect(cleanWriterName(raw).name).toBe("Amara David");
+  });
+  it("still splits several writers", () => {
+    expect(splitWriters("Katie Liang 27, Leslie Rosoff “27").map((w) => cleanWriterName(w).name)).toEqual(["Katie Liang", "Leslie Rosoff"]);
+  });
+});

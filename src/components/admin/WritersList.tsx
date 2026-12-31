@@ -45,7 +45,7 @@ export function WritersList({ writers, initialQuery, initialTicked }: { writers:
       <Flash msg={msg} />
 
       {dupes.length > 0 && !q && (
-        <div className={`${card} border-amber-200 bg-amber-50 p-4 text-sm`}>
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm">
           <h2 className="mb-2 font-medium text-amber-900">Possible duplicates</h2>
           <ul className="space-y-2">
             {dupes.map((g) => (

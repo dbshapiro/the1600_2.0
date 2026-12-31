@@ -184,11 +184,11 @@ export function MergeDialog({
                 <h3 className="font-medium">What will happen</h3>
                 <ul className="list-disc space-y-1 pl-5 break-words">
                   <li>
-                    {articles(view.counts.changed[keepId])} will change. {quote(keep.name)} will then have {articles(view.counts.total)}.
+                    {view.counts.changed[keepId] ? articles(view.counts.changed[keepId]) : "No articles"} will change. {quote(keep.name)} will then have {articles(view.counts.total)}.
                     {view.counts.shared > 0 &&
                       ` ${view.counts.shared === 1 ? "1 article has" : `${view.counts.shared} articles have`} more than one of these ${plural}; ${view.counts.shared === 1 ? "it's" : "each is"} counted once and will list ${quote(keep.name)} once.`}
                   </li>
-                  <li>No articles are copied or deleted.</li>
+                  <li>Articles are never copied or deleted.</li>
                   <li>
                     {names(removed)} will be removed, and {list(removed.map((i) => path + i.slug))} will stop working.
                     {kind === "category" && " Update any links to it, such as headings on the homepage."}

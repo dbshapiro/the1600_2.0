@@ -1,20 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-
-export type MenuItem =
-  | "separator"
-  | {
-      label: string;
-      /** Shown at the right, like "⌘S". Handling the keys is up to the page. */
-      shortcut?: string;
-      disabled?: boolean;
-      /** Do something, or… */
-      onSelect?: () => void;
-      /** …open this page in a new tab. */
-      href?: string;
-    };
-
-export type Menu = { label: string; items: MenuItem[] };
+import type { Menu, MenuItem } from "./menu-items";
+import { useKeysFor } from "./Shortcuts";
 
 /**
  * A menu bar like the one at the top of a Mac's screen. Click a name to open
@@ -53,7 +40,11 @@ export function MenuBar({ menus, label }: { menus: Menu[]; label: string }) {
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) {
+      // A shortcut: let the page have it, and close the menu as a Mac does. (Not for ⌘ on its own.)
+      if (!["Meta", "Control", "Alt", "Shift"].includes(e.key)) close();
+      return;
+    }
     const onItem = (e.target as HTMLElement).hasAttribute("data-menu-item");
     const list = items();
     const at = list.indexOf(e.target as HTMLElement);
@@ -121,6 +112,8 @@ export function MenuBar({ menus, label }: { menus: Menu[]; label: string }) {
 }
 
 function Item({ item, onDone }: { item: Exclude<MenuItem, "separator">; onDone: () => void }) {
+  const keysFor = useKeysFor();
+  const keys = item.id && keysFor(item.id);
   const shared = {
     role: "menuitem",
     "data-menu-item": true,
@@ -133,7 +126,7 @@ function Item({ item, onDone }: { item: Exclude<MenuItem, "separator">; onDone: 
   const inside = (
     <>
       {item.label}
-      {item.shortcut && <span className="opacity-60">{item.shortcut}</span>}
+      {keys && <span className="opacity-60">{keys}</span>}
     </>
   );
   if (item.href) {

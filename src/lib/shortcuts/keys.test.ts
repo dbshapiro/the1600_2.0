@@ -11,6 +11,9 @@ it("reads what was pressed", () => {
   expect(keysOf(press("ß", "KeyS", { metaKey: true, altKey: true }), true)).toBe("mod+alt+s");
   expect(keysOf(press("!", "Digit1", { metaKey: true, shiftKey: true }), true)).toBe("mod+shift+1");
   expect(keysOf(press("a", "KeyQ", { metaKey: true }), true)).toBe("mod+a"); // French keyboard
+  expect(keysOf(press("¡", "Digit1", { metaKey: true, altKey: true }), true)).toBe("mod+alt+1");
+  expect(keysOf(press("Ó", "KeyH", { metaKey: true, altKey: true, shiftKey: true }), true)).toBe("mod+shift+alt+h");
+  expect(keysOf(press("Enter", "Enter", { ctrlKey: true, shiftKey: true }), false)).toBe("mod+shift+enter");
 });
 
 it("ignores plain typing, lone modifiers and Control on a Mac", () => {
@@ -22,12 +25,18 @@ it("ignores plain typing, lone modifiers and Control on a Mac", () => {
 it("shows keys the way each system does", () => {
   expect(showKeys("mod+shift+alt+s", true)).toBe("⌥⇧⌘S");
   expect(showKeys("mod+shift+alt+s", false)).toBe("Ctrl+Alt+Shift+S");
+  expect(showKeys("mod+enter", true)).toBe("⌘↵");
   expect(showKeys("", true)).toBe("");
 });
 
 it("refuses keys the browser or text editing needs", () => {
-  for (const k of ["s", "shift+s", "mod+", "mod+alt+shift+s", "mod+w", "mod+c"]) expect(keysProblem(k), k).not.toBeNull();
-  for (const k of ["", "mod+s", "mod+shift+/", "mod+enter"]) expect(keysProblem(k), k).toBeNull();
+  for (const k of ["s", "shift+s", "mod+", "mod+alt+shift+s", "mod+w", "mod+c", "mod+1", "mod+=", "mod+shift+4", "mod+left", "mod+shift+right", "mod+backspace"]) expect(keysProblem(k), k).not.toBeNull();
+  for (const k of ["", "mod+s", "mod+shift+/", "mod+enter", "mod+alt+1"]) expect(keysProblem(k), k).toBeNull();
+});
+
+it("leaves shortcuts that throw work away without starting keys", () => {
+  const keys = withCustom({});
+  expect([keys["homepage.discard"], keys["homepage.clear"]]).toEqual(["", ""]);
 });
 
 it("puts a person's choices over the starting ones, and drops bad ones", () => {

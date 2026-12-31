@@ -144,6 +144,7 @@ export function BuilderCanvas({ blocks, cards, selectedId, onSelect, onBlocksCha
       update();
     };
     const move = (ev: PointerEvent) => {
+      if (!ev.buttons) return stop(); // the button was let go where we couldn't see it, such as over a right-click menu
       pointer.x = ev.clientX;
       pointer.y = ev.clientY;
       update();
@@ -165,10 +166,12 @@ export function BuilderCanvas({ blocks, cards, selectedId, onSelect, onBlocksCha
       const same = final.every((b, i) => b.x === blocks[i].x && b.y === blocks[i].y && b.w === blocks[i].w && b.h === blocks[i].h);
       if (!same) onBlocksChange(() => final);
     };
+    // Escape cancels. Other keys do nothing until the block is dropped, because
+    // dropping puts back the page as it was, plus the move, and would lose their change.
     const onKey = (ev: KeyboardEvent) => {
-      if (ev.key !== "Escape") return;
+      ev.preventDefault();
       ev.stopPropagation();
-      stop();
+      if (ev.key === "Escape") stop();
     };
     cancelDrag.current?.();
     cancelDrag.current = stop;
@@ -249,7 +252,7 @@ export function BuilderCanvas({ blocks, cards, selectedId, onSelect, onBlocksCha
                   role="group"
                   aria-label={blockLabel(b, cards)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && e.target === e.currentTarget) onSelect(b.id);
+                    if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && e.target === e.currentTarget) onSelect(b.id);
                   }}
                   onPointerDown={(e) => {
                     const t = e.target as HTMLElement;

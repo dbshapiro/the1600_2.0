@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-// Sidebar links. Each subagent owns the pages behind these routes.
+// Sidebar links. Each one is a folder under src/app/admin/(panel)/.
 const LINKS = [
   { href: "/admin", label: "Dashboard" },
   { href: "/admin/articles", label: "Articles" },
@@ -15,6 +15,7 @@ const LINKS = [
   { href: "/admin/fields", label: "Article fields" },
   { href: "/admin/appearance", label: "Appearance" },
   { href: "/admin/settings/ai", label: "AI settings" },
+  { href: "/admin/export", label: "Export & backup" },
 ];
 
 export function AdminNav() {

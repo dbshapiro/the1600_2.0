@@ -44,6 +44,9 @@ function EditionItem({ e, onDone }: { e: EditionRow; onDone: Done }) {
           View articles ({e.count})
         </Link>
         <span className="ml-auto flex items-center gap-3">
+          <Link href={`/admin/export?edition=${e.id}`} className="text-blue-700 hover:underline">
+            Export
+          </Link>
           <button type="button" onClick={() => setEditing(!editing)} className="text-blue-700 hover:underline">
             {editing ? "Close" : "Edit"}
           </button>

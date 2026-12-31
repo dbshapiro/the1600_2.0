@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { DndContext, closestCenter, type DragEndEvent } from "@dnd-kit/core";
@@ -180,6 +181,9 @@ function CategoryRow({
               ← Top level
             </button>
           )}
+          <Link href={`/admin/export?category=${node.id}`} className="text-blue-700 hover:underline">
+            Export
+          </Link>
           <button type="button" onClick={() => setPanel(panel === "edit" ? null : "edit")} className="text-blue-700 hover:underline">
             Edit
           </button>

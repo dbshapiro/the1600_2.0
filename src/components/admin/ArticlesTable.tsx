@@ -84,6 +84,9 @@ export function ArticlesTable({ rows, editions, categories }: { rows: ArticleRow
           <button onClick={() => { setMode("setEdition"); setTarget(""); }} className="rounded border px-2 py-1 hover:bg-neutral-50">
             Set edition…
           </button>
+          <Link href={`/admin/export?articles=${ids.join(",")}`} className="rounded border px-2 py-1 hover:bg-neutral-50">
+            Export…
+          </Link>
           <ConfirmButton
             pending={pending}
             question={`Delete ${ids.length} article${ids.length === 1 ? "" : "s"}? This can't be undone.`}

@@ -54,6 +54,7 @@ export default async function AdminDashboard() {
         <Link href="/admin/articles/new" className="rounded bg-neutral-900 px-4 py-2 text-white">New article</Link>
         <Link href="/admin/import" className="rounded border bg-white px-4 py-2">Import PDF / Word</Link>
         <Link href="/admin/homepage" className="rounded border bg-white px-4 py-2">Edit homepage</Link>
+        <Link href="/admin/export" className="rounded border bg-white px-4 py-2">Export & back up</Link>
       </div>
     </div>
   );

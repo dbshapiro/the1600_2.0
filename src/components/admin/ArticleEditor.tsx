@@ -350,6 +350,25 @@ export function ArticleEditor({
           </div>
 
           {a.id && (
+            <div className={`${card} p-4 text-sm`}>
+              <p className="mb-2 font-medium">Download this article</p>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  ["pdf", "PDF"],
+                  ["rtf", "RTF (Word)"],
+                  ["txt", "Plain text"],
+                  ["json", "JSON"],
+                ].map(([format, label]) => (
+                  <a key={format} href={`/api/admin/export/article/${a.id}?format=${format}`} download className="rounded border px-2 py-1 hover:bg-neutral-50">
+                    {label}
+                  </a>
+                ))}
+              </div>
+              {dirty && <p className="mt-2 text-xs text-amber-700">Save first: downloads don&apos;t include unsaved changes.</p>}
+            </div>
+          )}
+
+          {a.id && (
             <div className={`${card} p-4`}>
               <ConfirmButton pending={pending} question="Delete this article permanently?" onConfirm={remove}>
                 Delete article

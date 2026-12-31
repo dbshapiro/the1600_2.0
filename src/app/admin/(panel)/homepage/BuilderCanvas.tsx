@@ -1,12 +1,14 @@
 "use client";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { BlockContent } from "@/components/homepage/BlockContent";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { BlockContent, TextContent } from "@/components/homepage/BlockContent";
 import { RuleLines } from "@/components/homepage/HomepageGrid";
 import { computeRules, layoutBottom, type BlockRules } from "@/lib/homepage/arrange";
-import { columnStep, drop, growTo, place, removeBlock, snapMove, snapResize, type Edge } from "@/lib/homepage/grid";
+import { fitsText, heightWithPhoto } from "@/lib/homepage/fit";
+import { columnStep, drop, fitHeights, place, removeBlock, snapMove, snapResize, type Edge } from "@/lib/homepage/grid";
 import {
   CANVAS_WIDTH,
   GRID_GAP_X,
+  MAX_BLOCK_ROWS,
   ROW_HEIGHT,
   type ArticleBlock,
   type CardMap,
@@ -32,8 +34,8 @@ type Props = {
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onBlocksChange: (update: (prev: HomepageBlock[]) => HomepageBlock[]) => void;
-  /** Ids of blocks that were just added or changed, and should grow to fit their content once measured. */
-  pendingFit: React.RefObject<Set<string>>;
+  /** Called with the corrected page when some blocks were too short or too tall for their content. */
+  onFit: (blocks: HomepageBlock[]) => void;
 };
 
 /** A drag in progress. `preview` is the whole page as it would be if the mouse were released now. */
@@ -49,7 +51,7 @@ type Drag = { id: string; edge: Edge | null; dx: number; dy: number; from: GridP
  * Where things land is decided in src/lib/homepage/grid.ts; this file only
  * draws it and listens to the mouse and keyboard.
  */
-export function BuilderCanvas({ blocks, cards, selectedId, onSelect, onBlocksChange, pendingFit }: Props) {
+export function BuilderCanvas({ blocks, cards, selectedId, onSelect, onBlocksChange, onFit }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0); // 0 until measured in the browser
@@ -68,13 +70,42 @@ export function BuilderCanvas({ blocks, cards, selectedId, onSelect, onBlocksCha
   const shown = drag?.preview ?? blocks;
   const rules = useMemo(() => computeRules(shown), [shown]);
 
-  const fitAfter = useCallback(
-    (id: string, change: (prev: HomepageBlock[]) => HomepageBlock[]) => {
-      pendingFit.current.add(id);
-      onBlocksChange(change);
-    },
-    [onBlocksChange, pendingFit],
-  );
+  // Keep blocks as tall as their content: exactly for text, at least for the
+  // rest. A block's own height doesn't affect what's measured, so once heights
+  // are corrected this finds nothing more to do. Being a layout effect, it runs
+  // before the browser paints, so the wrong height is never seen.
+  const fonts = useFontsLoaded(paper, width > 0);
+  const dragging = !!drag;
+  const onFitRef = useRef(onFit);
+  useLayoutEffect(() => {
+    onFitRef.current = onFit;
+  });
+  useLayoutEffect(() => {
+    if (!paper.current || !fonts || dragging) return;
+    const needed = measureRows(paper.current);
+    const heights: Record<string, number> = {};
+    // A photo story made too short grows back into the space it just left, and
+    // only pushes if that's taken, so its height is set before the rest closes up.
+    const grown = blocks.map((b) => {
+      if (fitsText(b, cards)) heights[b.id] = needed[b.id];
+      else if (b.h < needed[b.id] && (b.type !== "article" || cards[b.articleId])) return { ...b, h: needed[b.id] };
+      return b;
+    });
+    const fitted = fitHeights(grown, heights);
+    if (fitted.some((b, i) => b !== blocks[i])) onFitRef.current(fitted);
+  }, [blocks, cards, fonts, dragging]);
+
+  function changeBlock(id: string, patch: Partial<HomepageBlock>) {
+    onBlocksChange((prev) => {
+      const old = prev.find((b) => b.id === id);
+      if (!old) return prev;
+      const changed = { ...old, ...patch } as HomepageBlock;
+      const next = prev.map((b) => (b.id === id ? changed : b));
+      // Image switched on: the block was only as tall as its text, so make room for the photo.
+      const photoAdded = changed.type === "article" && fitsText(old, cards) && !fitsText(changed, cards);
+      return photoAdded ? fitHeights(next, { [id]: heightWithPhoto(changed) }) : next;
+    });
+  }
 
   function startDrag(e: React.PointerEvent, block: HomepageBlock, edge: Edge | null) {
     if (e.button !== 0) return;
@@ -86,6 +117,7 @@ export function BuilderCanvas({ blocks, cards, selectedId, onSelect, onBlocksCha
       return { x: (pointer.x - r.left) / scale, y: (pointer.y - r.top) / scale };
     };
     const origin = onPaper();
+    const fitted = new Set(blocks.filter((b) => fitsText(b, cards)).map((b) => b.id));
     let result: HomepageBlock[] | null = null;
     let frame = 0;
 
@@ -96,7 +128,7 @@ export function BuilderCanvas({ blocks, cards, selectedId, onSelect, onBlocksCha
       if (!result && Math.hypot(dx, dy) * scale < DRAG_THRESHOLD) return;
       result = edge
         ? place(blocks, block.id, snapResize(from, edge, dx, dy, CANVAS_WIDTH, minWidth(block)))
-        : drop(blocks, block.id, snapMove(from, dx, dy, CANVAS_WIDTH));
+        : drop(blocks, block.id, snapMove(from, dx, dy, CANVAS_WIDTH), fitted);
       setDrag({ id: block.id, edge, dx, dy, from, preview: result });
     };
     // Scroll the page when the mouse is held near the top or bottom.
@@ -130,9 +162,8 @@ export function BuilderCanvas({ blocks, cards, selectedId, onSelect, onBlocksCha
       stop();
       onSelect(block.id);
       if (!final) return;
-      const change = () => final;
       const same = final.every((b, i) => b.x === blocks[i].x && b.y === blocks[i].y && b.w === blocks[i].w && b.h === blocks[i].h);
-      if (!same) fitAfter(block.id, change);
+      if (!same) onBlocksChange(() => final);
     };
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key !== "Escape") return;
@@ -158,9 +189,9 @@ export function BuilderCanvas({ blocks, cards, selectedId, onSelect, onBlocksCha
       if (!dir || e.metaKey || e.ctrlKey || e.altKey) return;
       e.preventDefault();
       const [dx, dy] = [dir[0] * STEP, dir[1] * ROW_HEIGHT];
-      fitAfter(selectedId, (prev) => {
+      onBlocksChange((prev) => {
         const b = prev.find((x) => x.id === selectedId);
-        if (!b) return prev;
+        if (!b || (e.shiftKey && dir[1] && fitsText(b, cards))) return prev;
         const to = e.shiftKey ? snapResize(b, "se", dx, dy, CANVAS_WIDTH, minWidth(b)) : snapMove(b, dx, dy, CANVAS_WIDTH);
         if (to.x === b.x && to.y === b.y && to.w === b.w && to.h === b.h) return prev;
         return place(prev, selectedId, to);
@@ -168,7 +199,7 @@ export function BuilderCanvas({ blocks, cards, selectedId, onSelect, onBlocksCha
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selectedId, fitAfter]);
+  }, [selectedId, cards, onBlocksChange]);
 
   // Extra empty rows at the bottom give room to drag blocks downward.
   const rows = Math.max(layoutBottom(shown), layoutBottom(blocks)) + 6;
@@ -244,15 +275,11 @@ export function BuilderCanvas({ blocks, cards, selectedId, onSelect, onBlocksCha
                     dragging={!!drag}
                     resizing={!!drag?.edge && drag.id === b.id}
                     scale={scale}
-                    onChange={(patch) =>
-                      fitAfter(b.id, (prev) => prev.map((x) => (x.id === b.id ? ({ ...x, ...patch } as HomepageBlock) : x)))
-                    }
-                    onGrow={(h) => onBlocksChange((prev) => growTo(prev, b.id, h))}
+                    onChange={(patch) => changeBlock(b.id, patch)}
                     onRemove={() => {
                       onBlocksChange((prev) => removeBlock(prev, b.id));
                       onSelect(null);
                     }}
-                    pendingFit={pendingFit}
                   />
                 </div>
               );
@@ -262,6 +289,43 @@ export function BuilderCanvas({ blocks, cards, selectedId, onSelect, onBlocksCha
       )}
     </div>
   );
+}
+
+/** Counts up each time web fonts finish loading, since text changes height then. 0 = not ready to measure. */
+function useFontsLoaded(paper: React.RefObject<HTMLDivElement | null>, drawn: boolean) {
+  const [loads, setLoads] = useState(0);
+  useEffect(() => {
+    if (!drawn) return;
+    let alive = true;
+    const done = () => alive && setLoads((n) => n + 1);
+    const start = () => {
+      // The font stylesheet has arrived; laying the text out is what makes the browser request the fonts.
+      void paper.current?.offsetHeight;
+      document.fonts.ready.then(done);
+      document.fonts.addEventListener("loadingdone", done);
+    };
+    if (document.readyState === "complete") start();
+    else window.addEventListener("load", start, { once: true });
+    return () => {
+      alive = false;
+      window.removeEventListener("load", start);
+      document.fonts.removeEventListener("loadingdone", done);
+    };
+  }, [paper, drawn]);
+  return loads;
+}
+
+/**
+ * How many rows each block's content needs. Blocks are briefly set to
+ * `height: auto`, because an element never reports less than its set height.
+ */
+function measureRows(paper: HTMLElement): Record<string, number> {
+  const boxes = [...paper.querySelectorAll<HTMLElement>("[data-fit]")];
+  // All writes, then all reads, so the browser only lays the page out once.
+  for (const el of boxes) el.style.cssText = "height: auto; bottom: auto";
+  const rows = boxes.map((el) => [el.dataset.fit!, Math.max(1, Math.min(MAX_BLOCK_ROWS, Math.ceil(el.offsetHeight / ROW_HEIGHT)))]);
+  for (const el of boxes) el.style.cssText = "";
+  return Object.fromEntries(rows);
 }
 
 const NO_RULES: BlockRules = { left: false, top: false };
@@ -303,9 +367,10 @@ const HANDLES: { edge: Edge; x: number; y: number; cursor: string }[] = [
 ];
 
 /** Dots on the edges and corners of the selected block. Each edge can be grabbed along its whole length. */
-function ResizeHandles({ scale }: { scale: number }) {
+function ResizeHandles({ scale, sidesOnly }: { scale: number; sidesOnly: boolean }) {
   const grab = 14 / scale;
-  return HANDLES.map(({ edge, x, y, cursor }) => (
+  const handles = sidesOnly ? HANDLES.filter((h) => h.edge === "e" || h.edge === "w") : HANDLES;
+  return handles.map(({ edge, x, y, cursor }) => (
     <div
       key={edge}
       data-edge={edge}
@@ -332,9 +397,7 @@ function GridBlock({
   resizing,
   scale,
   onChange,
-  onGrow,
   onRemove,
-  pendingFit,
 }: {
   block: HomepageBlock;
   cards: CardMap;
@@ -345,43 +408,9 @@ function GridBlock({
   resizing: boolean;
   scale: number;
   onChange: (patch: Partial<HomepageBlock>) => void;
-  onGrow: (rows: number) => void;
   onRemove: () => void;
-  pendingFit: React.RefObject<Set<string>>;
 }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [neededRows, setNeededRows] = useState<number | null>(null);
   const card = block.type === "article" ? cards[block.articleId] : undefined;
-  // Keep the latest onGrow in a ref so `measure` doesn't change identity on
-  // every render (which would re-run the effect below each time).
-  const onGrowRef = useRef(onGrow);
-  useEffect(() => {
-    onGrowRef.current = onGrow;
-  });
-
-  // Text that doesn't fit: blocks that were just added or changed grow by
-  // themselves. Others are only flagged, so opening the editor changes nothing.
-  const measure = useCallback(
-    (applyPendingFit = false) => {
-      const el = box.current?.querySelector("textarea") ?? box.current;
-      if (!el) return;
-      const overflow = el.scrollHeight > el.clientHeight + 2;
-      const rows = Math.ceil(el.scrollHeight / ROW_HEIGHT);
-      setNeededRows(overflow ? rows : null);
-      if (applyPendingFit && pendingFit.current.delete(block.id) && overflow) onGrowRef.current(rows);
-    },
-    [block.id, pendingFit],
-  );
-
-  useLayoutEffect(() => {
-    let alive = true;
-    measure();
-    // Web fonts change text height once they load, so measure again then.
-    document.fonts?.ready.then(() => alive && measure(true));
-    return () => {
-      alive = false;
-    };
-  }, [measure, block, card, selected]);
 
   // Undo the canvas shrink so controls stay a readable size.
   const counterScale = { transform: `scale(${1 / scale})` };
@@ -397,7 +426,7 @@ function GridBlock({
   return (
     <>
       <div
-        ref={box}
+        data-fit={block.id}
         className={[
           "absolute inset-0 overflow-hidden",
           dragging ? "" : "cursor-move",
@@ -420,35 +449,29 @@ function GridBlock({
             />
           </div>
         ) : selected && block.type === "text" ? (
-          <textarea
-            autoFocus
-            value={block.text}
-            maxLength={5000}
-            onChange={(e) => onChange({ text: e.target.value })}
-            aria-label="Text"
-            className="block h-full w-full cursor-text resize-none bg-transparent py-3 font-body text-base leading-relaxed text-ink outline-none"
-          />
+          <>
+            {/* Hidden copy of the text: a textarea can't size itself to its contents, so this is what gets measured. */}
+            <div className="invisible h-full" aria-hidden>
+              <TextContent block={block} />
+            </div>
+            <textarea
+              autoFocus
+              value={block.text}
+              maxLength={5000}
+              onChange={(e) => onChange({ text: e.target.value })}
+              aria-label="Text"
+              className="absolute inset-0 block h-full w-full cursor-text resize-none overflow-hidden bg-transparent py-3 font-body text-base leading-relaxed text-ink outline-none"
+            />
+          </>
         ) : (
           <BlockContent block={block} cards={cards} editing />
         )}
       </div>
       <RuleLines rules={rules} />
 
-      {neededRows && !dragging && (
-        <button
-          type="button"
-          onClick={() => onGrow(neededRows)}
-          title="Some content is cut off here. On the live site the row grows to fit, but sizing the block to fit keeps the layout predictable."
-          className="absolute bottom-1 left-1 z-10 origin-bottom-left rounded bg-amber-500 px-2 py-0.5 font-sans text-xs font-medium text-white shadow hover:bg-amber-600"
-          style={counterScale}
-        >
-          Content cut off · Fit height
-        </button>
-      )}
-
       {selected && !dragging && (
         <>
-          <ResizeHandles scale={scale} />
+          <ResizeHandles scale={scale} sidesOnly={fitsText(block, cards)} />
           <div ref={bar} className="absolute bottom-full z-20 mb-3 origin-bottom-left" style={{ ...counterScale, left: barLeft, width: "max-content", maxWidth: CANVAS_WIDTH * scale }}>
             <ControlBar block={block} onChange={onChange} onRemove={onRemove} href={card?.href} />
           </div>

@@ -7,6 +7,8 @@
  */
 export const GRID_COLUMNS = 12;
 export const ROW_HEIGHT = 40; // px per grid row unit
+/** Tallest a single block may be, in rows. */
+export const MAX_BLOCK_ROWS = 200;
 
 /**
  * Gap between grid items in px: [horizontal, vertical]. Vertical is 0 because

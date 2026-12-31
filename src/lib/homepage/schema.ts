@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { GRID_COLUMNS, type HomepageBlock, type HomepageLayoutData } from "./types";
+import { GRID_COLUMNS, MAX_BLOCK_ROWS, type HomepageBlock, type HomepageLayoutData } from "./types";
 
 /**
  * Runtime validation for layout JSON. TypeScript types vanish at runtime, and
@@ -20,7 +20,7 @@ const position = {
   x: z.number().int().min(0).max(GRID_COLUMNS - 1),
   y: z.number().int().min(0).max(10_000),
   w: z.number().int().min(1).max(GRID_COLUMNS),
-  h: z.number().int().min(1).max(200),
+  h: z.number().int().min(1).max(MAX_BLOCK_ROWS),
 };
 
 /** Only same-site paths ("/category/news") or http(s) URLs; blocks `javascript:` links. */

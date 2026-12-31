@@ -225,6 +225,7 @@ async function writeArchive(
   await add("data/site.json", json(siteRow(s)));
   if (extras) {
     await add("data/homepage.json", json(extras.homepage));
+    await add("data/themes.json", json(extras.themes));
     await add("data/flags.json", json(extras.flags));
     if (extras.imports) await add("data/imports.json", json(extras.imports));
   }

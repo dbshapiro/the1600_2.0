@@ -205,6 +205,26 @@ model SiteSettings {
   footerText   String  @default("")
 }
 
+// A named set of colors and fonts to pick from in Admin → Appearance. Nothing
+// on the public site reads these: picking one copies its values, and saving
+// the page puts them in SiteSettings. The starter themes were added by the
+// migration, once, so ones that are renamed or deleted stay that way.
+model Theme {
+  id           String   @id @default(cuid())
+  name         String
+  nameKey      String   @unique // see themeNameKey() in src/lib/themes.ts
+  colorPrimary String
+  colorAccent  String
+  colorBg      String
+  colorText    String
+  colorMuted   String
+  colorBorder  String
+  headingFont  String
+  bodyFont     String
+  uiFont       String
+  createdAt    DateTime @default(now())
+}
+
 // ---------- Homepage ----------
 
 // Singleton holding the working draft and the live (published) layout.

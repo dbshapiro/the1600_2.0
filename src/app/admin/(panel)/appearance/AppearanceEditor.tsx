@@ -1,14 +1,14 @@
 "use client";
 import { useEffect, useState, useTransition, type CSSProperties } from "react";
 import { ImageUpload, type UploadedMedia } from "@/components/admin/ImageUpload";
+import { ThemesSection } from "./ThemesSection";
 import { resetTheme, saveAppearance } from "./actions";
 import {
   COLOR_FIELDS,
-  PRESETS,
   fontsHref,
   normalizeHex,
   type AppearanceValues,
-  type ThemeValues,
+  type SavedTheme,
 } from "./theme";
 
 const input = "w-full rounded border border-neutral-300 bg-white px-2 py-1.5 text-sm";
@@ -17,15 +17,20 @@ const btn = "rounded border border-neutral-300 bg-white px-3 py-1.5 text-sm hove
 export function AppearanceEditor({
   initial,
   initialLogo,
+  themes,
   fonts,
 }: {
   initial: AppearanceValues;
   initialLogo: UploadedMedia | null;
+  themes: SavedTheme[];
   fonts: { serif: string[]; sans: string[] };
 }) {
   const [values, setValues] = useState(initial);
   const [saved, setSaved] = useState(initial);
   const [logo, setLogo] = useState<UploadedMedia | null>(initialLogo);
+  // Only for telling identical themes apart; see activeTheme().
+  const [clickedTheme, setClickedTheme] = useState<string | null>(null);
+  const [savedTheme, setSavedTheme] = useState<string | null>(null);
   const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [pending, start] = useTransition();
@@ -33,7 +38,6 @@ export function AppearanceEditor({
 
   const set = <K extends keyof AppearanceValues>(key: K, v: AppearanceValues[K]) =>
     setValues((prev) => ({ ...prev, [key]: v }));
-  const applyTheme = (t: ThemeValues) => setValues((prev) => ({ ...prev, ...t }));
 
   useEffect(() => {
     if (!dirty) return;
@@ -52,8 +56,14 @@ export function AppearanceEditor({
       if (!r.ok) return setStatus({ kind: "error", text: r.error });
       setValues(r.values);
       setSaved(r.values);
+      setSavedTheme(clickedTheme);
       setStatus({ kind: "ok", text: "Saved. The public site now uses these settings." });
     });
+  }
+
+  function undo() {
+    setValues(saved);
+    setClickedTheme(savedTheme);
   }
 
   function reset() {
@@ -62,14 +72,12 @@ export function AppearanceEditor({
       const next = { ...saved, ...r.theme };
       setValues((prev) => ({ ...prev, ...r.theme }));
       setSaved(next);
+      setClickedTheme(null);
+      setSavedTheme(null);
       setConfirmReset(false);
       setStatus({ kind: "ok", text: "Colors and fonts reset to the defaults." });
     });
   }
-
-  const activePreset = PRESETS.find((p) =>
-    (Object.keys(p.theme) as (keyof ThemeValues)[]).every((k) => p.theme[k] === values[k]),
-  )?.name;
 
   return (
     <div className="space-y-6">
@@ -84,7 +92,7 @@ export function AppearanceEditor({
               <span className="h-2 w-2 rounded-full bg-amber-500" /> Unsaved changes
             </span>
           )}
-          <button type="button" className={btn} disabled={!dirty || pending} onClick={() => setValues(saved)}>
+          <button type="button" className={btn} disabled={!dirty || pending} onClick={undo}>
             Undo changes
           </button>
           <button
@@ -145,12 +153,18 @@ export function AppearanceEditor({
             </div>
           </section>
 
-          <section className="space-y-3 rounded-lg border bg-white p-4">
-            <div className="flex items-center justify-between">
-              <h2 className="font-semibold">Presets</h2>
-              {confirmReset ? (
-                <span className="flex items-center gap-2 text-sm">
-                  Reset colors and fonts?
+          <ThemesSection
+            themes={themes}
+            values={values}
+            clickedId={clickedTheme}
+            onPick={(id, look) => {
+              setClickedTheme(id);
+              if (look) setValues((prev) => ({ ...prev, ...look }));
+            }}
+            reset={
+              confirmReset ? (
+                <span className="flex flex-wrap items-center gap-2 text-sm">
+                  Reset the live site&apos;s colors and fonts?
                   <button type="button" className="rounded bg-red-600 px-2 py-1 text-white" disabled={pending} onClick={reset}>
                     Reset
                   </button>
@@ -162,30 +176,9 @@ export function AppearanceEditor({
                 <button type="button" className="text-sm text-neutral-600 hover:underline" onClick={() => setConfirmReset(true)}>
                   Reset to defaults
                 </button>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {PRESETS.map((p) => (
-                <button
-                  key={p.name}
-                  type="button"
-                  onClick={() => applyTheme(p.theme)}
-                  aria-pressed={activePreset === p.name}
-                  className={`flex items-center gap-2 rounded border px-3 py-1.5 text-sm ${
-                    activePreset === p.name ? "border-neutral-900 ring-1 ring-neutral-900" : "border-neutral-300 hover:bg-neutral-50"
-                  }`}
-                >
-                  <span className="flex">
-                    {[p.theme.colorPrimary, p.theme.colorAccent, p.theme.colorBg].map((c, i) => (
-                      <span key={i} className="-ml-1 h-4 w-4 rounded-full border border-neutral-300 first:ml-0" style={{ background: c }} />
-                    ))}
-                  </span>
-                  {p.name}
-                </button>
-              ))}
-            </div>
-            <p className="text-xs text-neutral-500">Presets fill in the colors and fonts below; nothing is saved until you click Save.</p>
-          </section>
+              )
+            }
+          />
 
           <section className="space-y-3 rounded-lg border bg-white p-4">
             <h2 className="font-semibold">Colors</h2>
@@ -229,7 +222,7 @@ function ColorField({
   const [text, setText] = useState(value);
   const [synced, setSynced] = useState(value);
   if (synced !== value) {
-    // Parent changed the color (picker, preset): refresh the text box. This
+    // Parent changed the color (picker, theme): refresh the text box. This
     // "adjust state during render" pattern avoids an extra effect pass.
     setSynced(value);
     setText(value);

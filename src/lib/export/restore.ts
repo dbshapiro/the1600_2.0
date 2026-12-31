@@ -9,6 +9,8 @@ import yauzl from "yauzl";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { slugTakenInEdition } from "@/lib/articles/slugs";
 import { uniqueSlug } from "@/lib/slug";
+import { themeNameKey, themeShape } from "@/lib/themes";
+import { planThemes } from "./restore-themes";
 import { ARCHIVE_FORMAT, ARTICLE_FORMAT, FORMAT_VERSION, without, type ArticleRecord } from "./types";
 
 /**
@@ -173,6 +175,7 @@ export async function restoreArchive(archive: Archive, db: PrismaClient, store: 
     fields: await rows("fields"),
     site: await readJson<Record<string, unknown> | null>(dir, "data/site.json", null),
     homepage: await readJson<{ layout: Row | null; snapshots: Row[] } | null>(dir, "data/homepage.json", null),
+    themes: await readJson<unknown>(dir, "data/themes.json", null),
     flags: await rows("flags"),
     imports: relocate(await readJson<{ jobs: Row[]; files: Row[]; items: Row[] } | null>(dir, "data/imports.json", null)),
     articles: relocate(articles),
@@ -211,6 +214,7 @@ type Data = {
   images: Row[]; editions: Row[]; categories: Row[]; writers: Row[]; fields: Row[]; flags: Row[];
   site: Record<string, unknown> | null;
   homepage: { layout: Row | null; snapshots: Row[] } | null;
+  themes: unknown;
   imports: { jobs: Row[]; files: Row[]; items: Row[] } | null;
   articles: ArticleRecord[];
 };
@@ -333,10 +337,26 @@ async function loadRows(tx: Prisma.TransactionClient, d: Data, ctx: { fresh: boo
       (r) => tx.homepageSnapshot.findUnique({ where: { id: r.id } }),
       (r) => tx.homepageSnapshot.create({ data: r as unknown as Prisma.HomepageSnapshotCreateInput }));
   }
+
+  const themes = planThemes(d.themes, await tx.theme.findMany({ omit: { nameKey: true } }), fresh);
+  // Names must be unique at every moment, so park the old ones first: two themes may be swapping names.
+  for (const { id } of themes.update) await tx.theme.update({ where: { id }, data: { nameKey: `\n${id}` } });
+  for (const { id, ...t } of themes.update) await tx.theme.update({ where: { id }, data: { ...t, nameKey: themeNameKey(t.name) } });
+  for (const t of themes.create) {
+    await tx.theme.create({ data: { ...t, nameKey: themeNameKey(t.name) } });
+    tally("theme", true);
+  }
+  for (let i = 0; i < themes.alreadyThere; i++) tally("theme", false);
+  notes.push(...themes.notes);
+
   // homepage.json is only in whole-site exports; one edition shouldn't restyle a site.
   if (fresh && d.homepage) {
     if (d.site) {
-      const site = { ...d.site, logoId: image(d.site.logoId) } as Prisma.SiteSettingsUncheckedUpdateInput;
+      // Colors and fonts end up in every page's <style>, so a doctored backup's are left out.
+      const bad = Object.entries(themeShape).filter(([k, rule]) => k in d.site! && !rule.safeParse(d.site![k]).success).map(([k]) => k);
+      const safe = Object.fromEntries(Object.entries(d.site).filter(([k]) => !bad.includes(k)));
+      if (bad.length) notes.push(`Some of the backup's site colors or fonts aren't valid, so they were left out: ${bad.join(", ")}.`);
+      const site = { ...safe, logoId: image(d.site.logoId) } as Prisma.SiteSettingsUncheckedUpdateInput;
       await tx.siteSettings.upsert({ where: { id: "site" }, update: site, create: { ...(site as object), id: "site" } });
     }
     if (d.homepage.layout) {

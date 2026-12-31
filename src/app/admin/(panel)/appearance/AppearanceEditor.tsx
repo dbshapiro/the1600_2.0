@@ -1,13 +1,13 @@
 "use client";
-import { useEffect, useState, useTransition, type CSSProperties } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { ImageUpload, type UploadedMedia } from "@/components/admin/ImageUpload";
 import { AddFont } from "./AddFont";
+import { LivePreview } from "./LivePreview";
 import { SaveTheme } from "./SaveTheme";
 import { ThemesSection } from "./ThemesSection";
 import { resetTheme, saveAppearance } from "./actions";
 import {
   COLOR_FIELDS,
-  fontsHref,
   normalizeHex,
   type AppearanceValues,
   type SavedTheme,
@@ -32,6 +32,7 @@ export function AppearanceEditor({
   const [values, setValues] = useState(initial);
   const [saved, setSaved] = useState(initial);
   const [logo, setLogo] = useState<UploadedMedia | null>(initialLogo);
+  const [savedLogo, setSavedLogo] = useState(initialLogo);
   // Only for telling identical themes apart; see activeTheme().
   const [clickedTheme, setClickedTheme] = useState<string | null>(null);
   const [savedTheme, setSavedTheme] = useState<string | null>(null);
@@ -61,6 +62,7 @@ export function AppearanceEditor({
       if (!r.ok) return setStatus({ kind: "error", text: r.error });
       setValues(r.values);
       setSaved(r.values);
+      setSavedLogo(logo);
       setSavedTheme(clickedTheme);
       setStatus({ kind: "ok", text: "Saved. The public site now uses these settings." });
     });
@@ -77,6 +79,7 @@ export function AppearanceEditor({
 
   function undo() {
     setValues(saved);
+    setLogo(savedLogo);
     setClickedTheme(savedTheme);
   }
 
@@ -216,7 +219,7 @@ export function AppearanceEditor({
 
         <div className="xl:sticky xl:top-4 xl:self-start">
           <h2 className="mb-2 text-sm font-semibold text-neutral-700">Live preview</h2>
-          <ThemePreview values={values} logoUrl={logo?.url ?? null} />
+          <LivePreview values={values} logo={logo} />
         </div>
       </div>
     </div>
@@ -317,82 +320,5 @@ function FontSelect({
         </optgroup>
       </select>
     </label>
-  );
-}
-
-/**
- * Mini front page using the chosen settings. The theme variables are set on
- * this element only (CSS custom properties inherit to children), so the
- * site's utility classes like text-primary / font-heading pick them up here
- * without affecting the admin UI around it.
- */
-function ThemePreview({ values, logoUrl }: { values: AppearanceValues; logoUrl: string | null }) {
-  const q = (f: string) => `"${f.replace(/"/g, "")}"`;
-  const style = {
-    "--c-primary": values.colorPrimary,
-    "--c-accent": values.colorAccent,
-    "--c-bg": values.colorBg,
-    "--c-text": values.colorText,
-    "--c-muted": values.colorMuted,
-    "--c-border": values.colorBorder,
-    "--f-heading": `${q(values.headingFont)}, Georgia, serif`,
-    "--f-body": `${q(values.bodyFont)}, Georgia, serif`,
-    "--f-ui": `${q(values.uiFont)}, system-ui, sans-serif`,
-  } as CSSProperties;
-  const today = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
-
-  return (
-    <div style={style} className="overflow-hidden rounded-lg border border-neutral-300 bg-site text-ink shadow-sm">
-      {/* React 19 hoists this <link> into <head>; a new href loads the newly chosen fonts. */}
-      <link rel="stylesheet" href={fontsHref([values.headingFont, values.bodyFont, values.uiFont])} precedence="default" />
-      <header className="border-b border-rule px-6 pb-3 pt-5 text-center">
-        <p className="font-ui text-[0.65rem] uppercase tracking-[0.15em] text-muted">{today}</p>
-        {logoUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={logoUrl} alt={values.siteName} className="mx-auto my-2 max-h-16 object-contain" />
-        ) : (
-          <p className="my-1 font-heading text-4xl font-bold text-primary">{values.siteName || "Site name"}</p>
-        )}
-        {values.tagline && <p className="font-body text-sm italic text-muted">{values.tagline}</p>}
-      </header>
-      <nav className="flex justify-center gap-5 border-b-2 border-primary px-4 py-2 font-ui text-xs font-semibold text-primary">
-        {["News", "Opinion", "Features", "Arts & Culture", "Sports", "Games"].map((n) => (
-          <span key={n} className="hover:text-accent">
-            {n}
-          </span>
-        ))}
-      </nav>
-      <div className="grid grid-cols-3 gap-6 px-6 py-5">
-        <article className="col-span-2 space-y-2">
-          <p className="font-ui text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-accent">Campus</p>
-          <h3 className="font-heading text-3xl font-bold leading-tight text-primary">
-            Students Rally for Later School Start Times
-          </h3>
-          <p className="font-body text-base leading-snug text-muted">
-            A petition with more than 800 signatures goes before the board next week.
-          </p>
-          <p className="font-ui text-[0.65rem] font-medium uppercase tracking-[0.08em] text-muted">
-            By <span className="text-ink">Jordan Lee</span> and <span className="text-ink">Sam Patel</span>
-          </p>
-          <p className="font-body text-sm leading-relaxed text-ink">
-            When the first bell rang at 7:25 on Monday, half of the junior class was still in the parking lot. The
-            organizers say that is exactly the point: research on teenage sleep suggests a later start would improve
-            attendance and grades. <span className="text-accent underline">Read the proposal</span>.
-          </p>
-        </article>
-        <aside className="relative space-y-2 pl-0">
-          <span aria-hidden className="absolute -left-3 inset-y-0 border-l border-rule" />
-          <p className="font-ui text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-accent">Sports</p>
-          <h4 className="font-heading text-lg font-bold leading-snug text-primary">Varsity Soccer Clinches Division Title</h4>
-          <p className="font-ui text-[0.65rem] uppercase tracking-[0.08em] text-muted">By Ava Chen</p>
-          <div className="border-t border-rule pt-2">
-            <h4 className="font-heading text-lg font-bold leading-snug text-primary">Opinion: Bring Back the Library Hours</h4>
-          </div>
-        </aside>
-      </div>
-      <footer className="border-t border-rule px-6 py-3 text-center font-ui text-xs text-muted">
-        {values.footerText || `© ${new Date().getFullYear()} ${values.siteName}`}
-      </footer>
-    </div>
   );
 }

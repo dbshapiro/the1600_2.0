@@ -2,6 +2,7 @@ import { readFileSync } from "fs";
 import { describe, expect, it } from "vitest";
 import { activeTheme } from "@/app/admin/(panel)/appearance/theme";
 import { planThemes, type ThemeRow } from "./export/restore-themes";
+import { themeVars } from "./theme-vars";
 import { DEFAULT_THEME, themeName } from "./themes";
 
 const row = (id: string, name: string, changes: object = {}): ThemeRow => ({ id, name, ...DEFAULT_THEME, createdAt: new Date(0), ...changes });
@@ -66,4 +67,11 @@ it("starts new sites with a Default theme that matches Reset to defaults", () =>
   const sql = readFileSync("prisma/migrations/20261230200000_themes/migration.sql", "utf8");
   const line = sql.split("\n").find((l) => l.includes("'theme-default'"))!;
   expect([...line.matchAll(/'([^']*)'/g)].map((m) => m[1]).slice(3, 12)).toEqual(Object.values(DEFAULT_THEME));
+});
+
+it("never puts anything but a hex color or a plain font name into the CSS", () => {
+  const vars = themeVars({ ...DEFAULT_THEME, colorBg: "red;}body{display:none", headingFont: 'X"}</style>' });
+  expect(vars["--c-bg"]).toBe("#000000");
+  expect(vars["--f-heading"]).toBe("Georgia, serif");
+  expect(themeVars({ ...DEFAULT_THEME, bodyFont: "Lora" })["--f-body"]).toBe('"Lora", Georgia, serif');
 });

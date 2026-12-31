@@ -1,4 +1,4 @@
-type MediaLike = { url: string; width: number | null; height: number | null; alt: string };
+export type MediaLike = { url: string; width?: number | null; height?: number | null; alt?: string };
 
 /**
  * Plain <img> with intrinsic width/height so the browser reserves space before
@@ -22,7 +22,7 @@ export function MediaImage({
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={media.url}
-      alt={alt ?? media.alt}
+      alt={alt ?? media.alt ?? ""}
       width={media.width ?? undefined}
       height={media.height ?? undefined}
       sizes={sizes}

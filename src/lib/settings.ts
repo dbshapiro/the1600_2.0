@@ -1,7 +1,8 @@
 import "server-only";
 import { cache } from "react";
 import { db } from "./db";
-import { FONT_NAME } from "./fonts/faces";
+import { themeVars } from "./theme-vars";
+import type { ThemeValues } from "./themes";
 
 /**
  * Site settings are a single row. `cache` dedupes calls within one request,
@@ -16,36 +17,8 @@ export const getSiteSettings = cache(async () => {
 
 export type SiteSettingsWithLogo = Awaited<ReturnType<typeof getSiteSettings>>;
 
-type ThemeInput = Pick<
-  SiteSettingsWithLogo,
-  | "colorPrimary"
-  | "colorAccent"
-  | "colorBg"
-  | "colorText"
-  | "colorMuted"
-  | "colorBorder"
-  | "headingFont"
-  | "bodyFont"
-  | "uiFont"
->;
-
-/** CSS custom properties the public site's styles read from (see globals.css). */
-export function themeCss(s: ThemeInput) {
-  const font = (f: string, fallback: string) => (FONT_NAME.test(f) ? `"${f}", ${fallback}` : fallback);
-  return `:root{
---c-primary:${safeColor(s.colorPrimary)};
---c-accent:${safeColor(s.colorAccent)};
---c-bg:${safeColor(s.colorBg)};
---c-text:${safeColor(s.colorText)};
---c-muted:${safeColor(s.colorMuted)};
---c-border:${safeColor(s.colorBorder)};
---f-heading:${font(s.headingFont, "Georgia, serif")};
---f-body:${font(s.bodyFont, "Georgia, serif")};
---f-ui:${font(s.uiFont, "system-ui, sans-serif")};
-}`;
-}
-
-/** Only allow hex colors into the inline <style>, so settings can't inject CSS. */
-function safeColor(c: string) {
-  return /^#[0-9a-fA-F]{3,8}$/.test(c) ? c : "#000000";
+/** The same properties as a stylesheet, for every public page. */
+export function themeCss(s: ThemeValues) {
+  const rules = Object.entries(themeVars(s)).map(([name, value]) => `${name}:${value};`);
+  return `:root{\n${rules.join("\n")}\n}`;
 }

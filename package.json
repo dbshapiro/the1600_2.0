@@ -12,6 +12,7 @@
     "db:studio": "prisma studio",
     "db:local": "prisma dev --name the1600 --detach",
     "restore": "tsx --conditions=react-server scripts/restore.ts",
+    "fonts": "tsx --conditions=react-server scripts/update-fonts.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "postinstall": "prisma generate"

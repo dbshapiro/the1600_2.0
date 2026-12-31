@@ -13,6 +13,7 @@ const TYPES: Record<string, string> = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".pdf": "application/pdf",
+  ".woff2": "font/woff2",
   ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 };
 

@@ -64,10 +64,11 @@ export type Supporting = Awaited<ReturnType<typeof loadSupporting>>;
 
 /** Only a whole-site export carries these. */
 export async function loadWholeSiteExtras(includeImports: boolean) {
-  const [layout, snapshots, themes, flags] = await Promise.all([
+  const [layout, snapshots, themes, fonts, flags] = await Promise.all([
     db.homepageLayout.findUnique({ where: { id: "home" } }),
     db.homepageSnapshot.findMany({ orderBy: { createdAt: "asc" } }),
     db.theme.findMany({ omit: { nameKey: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
+    db.font.findMany({ orderBy: { family: "asc" } }),
     db.contentFlag.findMany({ orderBy: { createdAt: "asc" } }),
   ]);
   const imports = includeImports
@@ -77,5 +78,5 @@ export async function loadWholeSiteExtras(includeImports: boolean) {
         items: await db.importItem.findMany({ orderBy: [{ jobId: "asc" }, { sortOrder: "asc" }] }),
       }
     : null;
-  return { homepage: { layout, snapshots }, themes, flags, imports };
+  return { homepage: { layout, snapshots }, themes, fonts, flags, imports };
 }

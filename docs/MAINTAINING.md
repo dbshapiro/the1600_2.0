@@ -56,6 +56,7 @@ admin. A folder under `src/app` is a web address, and its `page.tsx` is the page
 | PDF and Word importing | `src/lib/import/` |
 | AI providers | `src/lib/ai/` |
 | Homepage grid | `src/lib/homepage/`, `src/components/homepage/` |
+| Fonts | `src/lib/fonts/`, `public/fonts/`, `scripts/update-fonts.ts` |
 | Export, backup, restore | `src/lib/export/`, `scripts/` |
 
 Folders in (parentheses) only group files; they aren't part of the address.
@@ -63,6 +64,27 @@ Folders in (parentheses) only group files; they aren't part of the address.
 **If you add something new to the database**, add it to the export
 (`src/lib/export/load.ts` and `archive.ts`), the restore (`restore.ts`) and
 ARCHIVE-FORMAT.md, or backups will silently leave it out.
+
+## Fonts
+
+The site serves its own fonts, so it works where Google is blocked. Each font's
+CSS lists our file first and Google's second; browsers only try the second if
+the first fails to load.
+
+- **28 fonts come with the code**, in `public/fonts`, each with its license.
+- **Anyone can add more** in Admin → Appearance → Add a font. Those files are
+  uploads, and the list is in the database (`Font`). Whole-site backups include them.
+
+| Command | When |
+|---|---|
+| `npm run fonts -- list` | once a year or so: refresh the names people can search (`src/lib/fonts/google-fonts.json`) |
+| `npm run fonts` | after changing the list in `src/lib/fonts.ts`: download the built-in fonts again |
+
+Both need the internet but no key or account. Commit what they change.
+
+If you store a font name somewhere new, save it with `saveWithFonts()` and add
+it to `usesOf()`, both in `src/lib/fonts/library.ts`. Otherwise someone could
+remove a font that's in use.
 
 ## Before you publish a change
 

@@ -6,6 +6,7 @@ import { PassThrough, Readable } from "stream";
 import yazl from "yazl";
 import { db } from "@/lib/db";
 import { isBlobUrl, readStoredFile } from "@/lib/import/files";
+import { fontRows } from "@/lib/fonts/backup";
 import { articleInclude } from "@/lib/queries";
 import { slugify } from "@/lib/slug";
 import { loadSupporting, loadWholeSiteExtras, scopeLabel, scopeWhere, type Supporting } from "./load";
@@ -163,7 +164,7 @@ async function writeArchive(
   async function add(file: string, content: Uint8Array | string, list = true) {
     const data = Buffer.from(content as Uint8Array);
     if (list) listing.push({ path: file, bytes: data.length, sha256: createHash("sha256").update(data).digest("hex") });
-    const compress = !/\.(jpe?g|png|pdf|docx)$/i.test(file); // these are already compressed
+    const compress = !/\.(jpe?g|png|pdf|docx|woff2)$/i.test(file); // these are already compressed
     await new Promise<void>((done, fail) => {
       zip.addReadStreamLazy(`${folder}/${file}`, { compress }, (cb) => {
         const stream = Readable.from([data], { objectMode: false });
@@ -201,6 +202,7 @@ async function writeArchive(
   await add("ARCHIVE-FORMAT.md", await readFile(path.join(process.cwd(), "docs", "ARCHIVE-FORMAT.md")));
 
   await addUploads(s.images.map((m) => m.url));
+  if (extras) await addUploads(uploadUrlsIn(extras.fonts));
   if (extras?.imports) await addUploads(uploadUrlsIn(extras.imports));
 
   const ctx = renderContext(s);
@@ -226,6 +228,7 @@ async function writeArchive(
   if (extras) {
     await add("data/homepage.json", json(extras.homepage));
     await add("data/themes.json", json(extras.themes));
+    await add("data/fonts.json", json(fontRows(extras.fonts, fileFor)));
     await add("data/flags.json", json(extras.flags));
     if (extras.imports) await add("data/imports.json", json(extras.imports));
   }

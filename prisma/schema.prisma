@@ -225,6 +225,16 @@ model Theme {
   createdAt    DateTime @default(now())
 }
 
+// Google fonts someone added in Admin → Appearance. The files themselves are
+// uploads. The 28 built-in fonts aren't here: they ship with the code
+// (public/fonts, src/lib/fonts/builtin.json).
+model Font {
+  id        String   @id @default(cuid())
+  family    String   @unique // exactly as Google spells it, e.g. "Bitter"
+  faces     Json // one entry per file and weight: FontFace[] in src/lib/fonts/faces.ts
+  createdAt DateTime @default(now())
+}
+
 // ---------- Homepage ----------
 
 // Singleton holding the working draft and the live (published) layout.

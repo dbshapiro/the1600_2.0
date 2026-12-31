@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useTransition, type CSSProperties } from "react";
 import { ImageUpload, type UploadedMedia } from "@/components/admin/ImageUpload";
+import { AddFont } from "./AddFont";
 import { ThemesSection } from "./ThemesSection";
 import { resetTheme, saveAppearance } from "./actions";
 import {
@@ -9,6 +10,7 @@ import {
   normalizeHex,
   type AppearanceValues,
   type SavedTheme,
+  type ThemeValues,
 } from "./theme";
 
 const input = "w-full rounded border border-neutral-300 bg-white px-2 py-1.5 text-sm";
@@ -23,7 +25,7 @@ export function AppearanceEditor({
   initial: AppearanceValues;
   initialLogo: UploadedMedia | null;
   themes: SavedTheme[];
-  fonts: { serif: string[]; sans: string[] };
+  fonts: { serif: string[]; sans: string[]; added: string[] };
 }) {
   const [values, setValues] = useState(initial);
   const [saved, setSaved] = useState(initial);
@@ -59,6 +61,15 @@ export function AppearanceEditor({
       setSavedTheme(clickedTheme);
       setStatus({ kind: "ok", text: "Saved. The public site now uses these settings." });
     });
+  }
+
+  /** Where an added font is used, or null. The server checks again before removing one. */
+  function fontUse(font: string) {
+    const uses = (look: ThemeValues) => [look.headingFont, look.bodyFont, look.uiFont].includes(font);
+    if (uses(saved)) return "the live site";
+    if (uses(values)) return "chosen above";
+    const theme = themes.find(uses);
+    return theme ? `theme “${theme.name}”` : null;
   }
 
   function undo() {
@@ -194,6 +205,7 @@ export function AppearanceEditor({
             <FontSelect label="Headlines" help="Masthead, headlines" value={values.headingFont} fonts={fonts} onChange={(v) => set("headingFont", v)} />
             <FontSelect label="Body" help="Article text, subtitles" value={values.bodyFont} fonts={fonts} onChange={(v) => set("bodyFont", v)} />
             <FontSelect label="Interface" help="Navigation, bylines, labels" value={values.uiFont} fonts={fonts} onChange={(v) => set("uiFont", v)} />
+            <AddFont added={fonts.added} builtIn={[...fonts.serif, ...fonts.sans]} usedBy={fontUse} />
           </section>
         </div>
 
@@ -271,7 +283,7 @@ function FontSelect({
   label: string;
   help: string;
   value: string;
-  fonts: { serif: string[]; sans: string[] };
+  fonts: { serif: string[]; sans: string[]; added: string[] };
   onChange: (v: string) => void;
 }) {
   return (
@@ -281,6 +293,13 @@ function FontSelect({
         <span className="block text-xs text-neutral-500">{help}</span>
       </span>
       <select className={input} value={value} onChange={(e) => onChange(e.target.value)}>
+        {fonts.added.length > 0 && (
+          <optgroup label="Added fonts">
+            {fonts.added.map((f) => (
+              <option key={f}>{f}</option>
+            ))}
+          </optgroup>
+        )}
         <optgroup label="Serif">
           {fonts.serif.map((f) => (
             <option key={f}>{f}</option>

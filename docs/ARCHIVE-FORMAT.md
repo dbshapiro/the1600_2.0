@@ -35,9 +35,10 @@ data/files.json           which web address each file in uploads/ had
 data/site.json            site name, colors, fonts, logo
 data/homepage.json        whole-site exports only
 data/themes.json          whole-site exports only: saved themes (missing from older exports)
+data/fonts.json           whole-site exports only: fonts added to the site (missing from older exports)
 data/flags.json           whole-site exports only: editors' "check this" notes
 data/imports.json         only if import files were included
-uploads/...               the photo files (and original PDFs, if included)
+uploads/...               the photo files, added fonts (and original PDFs, if included)
 ```
 
 `<edition>` is the edition's slug, or `no-edition`.
@@ -120,6 +121,9 @@ that isn't included; treat it as empty. `id`s are random strings, unique across 
 - **homepage**: `{ layout, snapshots }`. Blocks sit on a 12-column grid (`x, y, w, h`; one row = 40px); article blocks point to articles by `articleId`.
 - **themes**: `id, name, createdAt`, and the same six colors and three fonts as **site**. Choices offered
   in the CMS's Appearance editor; what the website actually used is in **site**.
+- **fonts**: `family, createdAt, faces`. Google Fonts someone added; the font files are in `uploads/`. Each of `faces` is one file:
+  `style (normal|italic), weight, subset, range (letters it covers, as CSS unicode-range), url (old address), file (path in this archive, or null), google (Google's copy)`.
+  The 28 fonts that come with the CMS aren't included; any font named in **site** can be downloaded free from fonts.google.com.
 - **flags**, **imports**: working data copied as stored, useful only to the CMS.
 
 ## A single article saved as JSON

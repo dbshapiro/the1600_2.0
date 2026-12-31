@@ -4,6 +4,8 @@ import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { FontError } from "@/lib/fonts/download";
+import { saveWithFonts } from "@/lib/fonts/library";
 import { revalidateSite } from "@/lib/revalidate";
 import { DEFAULT_THEME, themeName, themeNameKey, themeShape } from "@/lib/themes";
 import type { AppearanceValues, ThemeValues } from "./theme";
@@ -34,7 +36,12 @@ export async function saveAppearance(input: unknown): Promise<Result> {
     if (!media) return { ok: false, error: "The uploaded logo could not be found. Please upload it again." };
     logoUrl = media.url;
   }
-  await db.siteSettings.upsert({ where: { id: "site" }, update: data, create: { id: "site", ...data } });
+  try {
+    await saveWithFonts(data, (tx) => tx.siteSettings.upsert({ where: { id: "site" }, update: data, create: { id: "site", ...data } }));
+  } catch (e) {
+    if (e instanceof FontError) return { ok: false, error: e.message };
+    throw e;
+  }
   revalidateSite();
   return { ok: true, values: data, logoUrl };
 }
@@ -70,16 +77,13 @@ async function changeThemes(change: () => Promise<ThemeResult>): Promise<ThemeRe
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       return { ok: false, error: "There's already a theme with that name. Choose another." };
     }
+    if (e instanceof FontError) return { ok: false, error: e.message };
     throw e;
   }
 }
 
-async function editTheme(themeId: string, data: Prisma.ThemeUpdateManyMutationInput): Promise<ThemeResult> {
-  return changeThemes(async () => {
-    const { count } = await db.theme.updateMany({ where: { id: themeId }, data });
-    return count ? { ok: true, id: themeId } : { ok: false, error: "That theme was deleted, maybe in another window." };
-  });
-}
+const themeResult = (id: string, count: number): ThemeResult =>
+  count ? { ok: true, id } : { ok: false, error: "That theme was deleted, maybe in another window." };
 
 export async function createTheme(input: { name: string; look: ThemeValues }): Promise<ThemeResult> {
   await requireAdmin();
@@ -88,7 +92,7 @@ export async function createTheme(input: { name: string; look: ThemeValues }): P
   const values = look.safeParse(input.look);
   if (!values.success) return { ok: false, error: firstProblem(values.error) };
   return changeThemes(async () => {
-    const t = await db.theme.create({ data: { ...values.data, name: name.data, nameKey: themeNameKey(name.data) } });
+    const t = await saveWithFonts(values.data, (tx) => tx.theme.create({ data: { ...values.data, name: name.data, nameKey: themeNameKey(name.data) } }));
     return { ok: true, id: t.id };
   });
 }
@@ -97,7 +101,11 @@ export async function renameTheme(input: { id: string; name: string }): Promise<
   await requireAdmin();
   const name = themeName.safeParse(input?.name);
   if (!name.success) return { ok: false, error: name.error.issues[0].message };
-  return editTheme(id.parse(input.id), { name: name.data, nameKey: themeNameKey(name.data) });
+  const themeId = id.parse(input.id);
+  return changeThemes(async () => {
+    const { count } = await db.theme.updateMany({ where: { id: themeId }, data: { name: name.data, nameKey: themeNameKey(name.data) } });
+    return themeResult(themeId, count);
+  });
 }
 
 /** Give a theme new colors and fonts; its name stays. */
@@ -105,7 +113,11 @@ export async function updateTheme(input: { id: string; look: ThemeValues }): Pro
   await requireAdmin();
   const values = look.safeParse(input?.look);
   if (!values.success) return { ok: false, error: firstProblem(values.error) };
-  return editTheme(id.parse(input.id), values.data);
+  const themeId = id.parse(input.id);
+  return changeThemes(async () => {
+    const { count } = await saveWithFonts(values.data, (tx) => tx.theme.updateMany({ where: { id: themeId }, data: values.data }));
+    return themeResult(themeId, count);
+  });
 }
 
 export async function deleteTheme(input: { id: string }): Promise<ThemeResult> {

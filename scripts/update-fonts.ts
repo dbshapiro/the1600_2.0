@@ -51,13 +51,14 @@ async function builtIn() {
   console.log(`${all.length} fonts, ${(total / 1024 / 1024).toFixed(2)} MB`);
 }
 
-type Listed = { family: string; category: string; subsets: string[]; popularity: number; isOpenSource: boolean };
+type Listed = { family: string; category: string; subsets: string[]; popularity: number; size: number; isOpenSource: boolean };
 
 async function list() {
   const res = await fetch("https://fonts.google.com/metadata/fonts"); // public, no key needed
   const all = ((await res.json()) as { familyMetadataList: Listed[] }).familyMetadataList;
+  // Google sends the few enormous ones (over 30 MB, all Chinese) in a format the site can't use.
   const fonts = all
-    .filter((f) => f.isOpenSource && f.subsets.includes("latin") && FONT_NAME.test(f.family))
+    .filter((f) => f.isOpenSource && f.size < 30_000_000 && f.subsets.includes("latin") && FONT_NAME.test(f.family))
     .sort((a, b) => a.popularity - b.popularity)
     .map((f) => [f.family, f.category]);
   if (fonts.length < 1000) throw new Error("Google's list looks wrong, so the old one was kept.");

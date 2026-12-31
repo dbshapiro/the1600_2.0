@@ -1,6 +1,7 @@
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getSiteSettings, googleFontsUrl, themeCss } from "@/lib/settings";
+import { SiteFonts } from "@/components/site/SiteFonts";
+import { getSiteSettings, themeCss } from "@/lib/settings";
 import { sanitizeLayout } from "@/lib/homepage/schema";
 import { articleIdsOf, getLayoutRow, loadCards } from "@/lib/homepage/server";
 import { listSnapshots } from "./snapshots";
@@ -32,11 +33,7 @@ export default async function HomepageBuilderPage() {
     <>
       {/* The builder canvas uses the public site's fonts and colors, scoped to
           .hp-theme so the rest of the admin keeps its neutral look. */}
-      <link
-        rel="stylesheet"
-        href={googleFontsUrl([settings.headingFont, settings.bodyFont, settings.uiFont])}
-        precedence="default"
-      />
+      <SiteFonts settings={settings} />
       <style href="hp-builder-theme" precedence="high">
         {themeCss(settings).replace(":root", ".hp-theme")}
       </style>

@@ -8,6 +8,8 @@ import { promisify } from "util";
 import yauzl from "yauzl";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { slugTakenInEdition } from "@/lib/articles/slugs";
+import { checkFonts, restoreFonts, withKnownFonts, type CheckedFont } from "@/lib/fonts/backup";
+import { knownFonts, takeTurn } from "@/lib/fonts/library";
 import { uniqueSlug } from "@/lib/slug";
 import { themeNameKey, themeShape } from "@/lib/themes";
 import { planThemes } from "./restore-themes";
@@ -149,9 +151,13 @@ export async function restoreArchive(archive: Archive, db: PrismaClient, store: 
     side[kind] = (side[kind] ?? 0) + 1;
   };
 
+  const fonts = await checkFonts(await readJson<unknown>(dir, "data/fonts.json", null), (file) => readFile(inside(dir, file)).catch(() => null));
+  result.notes.push(...fonts.notes);
+
   // Files go first; old web addresses are then swapped for new ones everywhere.
   const moved = new Map<string, string>();
   for (const f of await readJson<{ url: string; file: string }[]>(dir, "data/files.json", [])) {
+    if (/\.woff2$/i.test(f.file)) continue; // fonts have their own checks, above
     // Uploads are public, so a doctored backup mustn't be able to plant a web page among them.
     if (/\.(html?|xhtml|svg|xml|m?js)$/i.test(f.file)) {
       result.notes.push(`Left out, because it isn't a photo or document: ${f.file}`);
@@ -164,6 +170,8 @@ export async function restoreArchive(archive: Archive, db: PrismaClient, store: 
     }
     if (!opts.dryRun) moved.set(f.url, await store(f.file, data));
   }
+  const fontFiles = new Map<string, string>(); // file in the archive → its new web address
+  if (!opts.dryRun) for (const font of fonts.good) for (const [file, data] of font.files) fontFiles.set(file, await store(file, data));
   const relocate = <T>(v: T) => swapStrings(v, moved);
 
   const articles = await readArticles(dir);
@@ -176,6 +184,8 @@ export async function restoreArchive(archive: Archive, db: PrismaClient, store: 
     site: await readJson<Record<string, unknown> | null>(dir, "data/site.json", null),
     homepage: await readJson<{ layout: Row | null; snapshots: Row[] } | null>(dir, "data/homepage.json", null),
     themes: await readJson<unknown>(dir, "data/themes.json", null),
+    fonts: fonts.good,
+    fontFiles,
     flags: await rows("flags"),
     imports: relocate(await readJson<{ jobs: Row[]; files: Row[]; items: Row[] } | null>(dir, "data/imports.json", null)),
     articles: relocate(articles),
@@ -215,6 +225,8 @@ type Data = {
   site: Record<string, unknown> | null;
   homepage: { layout: Row | null; snapshots: Row[] } | null;
   themes: unknown;
+  fonts: CheckedFont[];
+  fontFiles: Map<string, string>;
   imports: { jobs: Row[]; files: Row[]; items: Row[] } | null;
   articles: ArticleRecord[];
 };
@@ -338,7 +350,12 @@ async function loadRows(tx: Prisma.TransactionClient, d: Data, ctx: { fresh: boo
       (r) => tx.homepageSnapshot.create({ data: r as unknown as Prisma.HomepageSnapshotCreateInput }));
   }
 
-  const themes = planThemes(d.themes, await tx.theme.findMany({ omit: { nameKey: true } }), fresh);
+  // Fonts before the designs that use them.
+  await takeTurn(tx);
+  await restoreFonts(tx, d.fonts, d.fontFiles, tally, notes);
+  const known = await knownFonts(tx);
+  const themeRows = Array.isArray(d.themes) ? d.themes.map((t) => withKnownFonts(t, known, notes)) : d.themes;
+  const themes = planThemes(themeRows, await tx.theme.findMany({ omit: { nameKey: true } }), fresh);
   // Names must be unique at every moment, so park the old ones first: two themes may be swapping names.
   for (const { id } of themes.update) await tx.theme.update({ where: { id }, data: { nameKey: `\n${id}` } });
   for (const { id, ...t } of themes.update) await tx.theme.update({ where: { id }, data: { ...t, nameKey: themeNameKey(t.name) } });
@@ -352,6 +369,7 @@ async function loadRows(tx: Prisma.TransactionClient, d: Data, ctx: { fresh: boo
   // homepage.json is only in whole-site exports; one edition shouldn't restyle a site.
   if (fresh && d.homepage) {
     if (d.site) {
+      d.site = withKnownFonts(d.site, known, notes);
       // Colors and fonts end up in every page's <style>, so a doctored backup's are left out.
       const bad = Object.entries(themeShape).filter(([k, rule]) => k in d.site! && !rule.safeParse(d.site![k]).success).map(([k]) => k);
       const safe = Object.fromEntries(Object.entries(d.site).filter(([k]) => !bad.includes(k)));

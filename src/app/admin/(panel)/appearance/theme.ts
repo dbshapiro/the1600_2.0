@@ -48,10 +48,7 @@ export function activeTheme<T extends SavedTheme>(themes: T[], values: ThemeValu
   return matches.find((t) => t.id === clickedId) ?? (matches.length === 1 ? matches[0] : null);
 }
 
-/** Client-side twin of googleFontsUrl() in src/lib/settings.ts (which is server-only). */
+/** Stylesheet that loads these fonts from this server, for the preview. */
 export function fontsHref(fonts: string[]) {
-  const families = [...new Set(fonts.filter(Boolean))]
-    .map((f) => `family=${encodeURIComponent(f).replace(/%20/g, "+")}:ital,wght@0,400;0,600;0,700;1,400`)
-    .join("&");
-  return `https://fonts.googleapis.com/css2?${families}&display=swap`;
+  return `/api/admin/fonts?${new URLSearchParams([...new Set(fonts)].map((f) => ["family", f]))}`;
 }

@@ -4,10 +4,8 @@ import { googleCssUrl, isWoff2, parseGoogleCss, type GoogleFace } from "./faces"
 /** A problem worth showing to the person adding the font, in plain words. */
 export class FontError extends Error {}
 
-/** Typical families are 50–400 KB; a few with many built-in variations are far bigger, and would slow every page. */
-export const MAX_FILE_BYTES = 1024 * 1024;
-export const MAX_FAMILY_BYTES = 2 * 1024 * 1024;
-export const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+/** The biggest of the 1,800 fonts in our list was 0.5 MB in December 2026; most are under 0.1 MB. */
+export const MAX_FAMILY_BYTES = 1024 * 1024;
 
 const UNREACHABLE = "Couldn’t reach Google Fonts, so nothing was added. The fonts already here still work. Try again later, or on another network.";
 const TOO_BIG = (family: string) => `“${family}” is too big (over ${MAX_FAMILY_BYTES / 1024 / 1024} MB) and would slow the site down. Try another font.`;
@@ -58,7 +56,7 @@ export async function downloadFamily(family: string): Promise<DownloadedFamily> 
     if (!css) throw new FontError(`Google Fonts has no font called “${family}”. Check the spelling and capital letters.`);
     faces = parseGoogleCss(new TextDecoder().decode(css), family);
   }
-  if (!faces) throw new FontError(`Google sent something unexpected for “${family}”, so nothing was added. Try again.`);
+  if (!faces) throw new FontError(`Google didn’t send usable files for “${family}”, so nothing was added. Try again, or choose another font.`);
   if (!faces.some((f) => f.subset === "latin")) throw new FontError(`“${family}” has no English letters, so it can’t be used here.`);
 
   // A variable font is one file that covers several weights, so it's listed more than once.
@@ -67,7 +65,7 @@ export async function downloadFamily(family: string): Promise<DownloadedFamily> 
   let bytes = 0;
   await Promise.all(
     urls.map(async (url) => {
-      const data = await fetchGoogle(url, MAX_FILE_BYTES, family);
+      const data = await fetchGoogle(url, MAX_FAMILY_BYTES, family);
       if (!data || !isWoff2(data)) throw new FontError(`Google sent a damaged file for “${family}”, so nothing was added. Try again.`);
       bytes += data.byteLength;
       files.set(url, data);

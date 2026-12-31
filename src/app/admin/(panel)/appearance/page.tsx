@@ -1,6 +1,7 @@
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { FONT_CHOICES } from "@/lib/fonts";
+import { addedFontNames } from "@/lib/fonts/library";
 import { getSiteSettings } from "@/lib/settings";
 import { AppearanceEditor } from "./AppearanceEditor";
 
@@ -10,7 +11,10 @@ export const dynamic = "force-dynamic";
 export default async function AppearancePage() {
   await requireAdmin();
   const s = await getSiteSettings();
-  const themes = await db.theme.findMany({ omit: { nameKey: true, createdAt: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+  const [themes, addedFonts] = await Promise.all([
+    db.theme.findMany({ omit: { nameKey: true, createdAt: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
+    addedFontNames(),
+  ]);
   return (
     <AppearanceEditor
       initial={{
@@ -30,7 +34,7 @@ export default async function AppearancePage() {
       }}
       initialLogo={s.logo ? { id: s.logo.id, url: s.logo.url, width: s.logo.width, height: s.logo.height } : null}
       themes={themes}
-      fonts={{ serif: [...FONT_CHOICES.serif], sans: [...FONT_CHOICES.sans] }}
+      fonts={{ serif: [...FONT_CHOICES.serif], sans: [...FONT_CHOICES.sans], added: addedFonts }}
     />
   );
 }

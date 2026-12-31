@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { db } from "./db";
+import { FONT_NAME } from "./fonts/faces";
 
 /**
  * Site settings are a single row. `cache` dedupes calls within one request,
@@ -32,7 +33,7 @@ type ThemeInput = Pick<
 
 /** CSS custom properties the public site's styles read from (see globals.css). */
 export function themeCss(s: ThemeInput) {
-  const font = (f: string, fallback: string) => `"${f.replace(/"/g, "")}", ${fallback}`;
+  const font = (f: string, fallback: string) => (FONT_NAME.test(f) ? `"${f}", ${fallback}` : fallback);
   return `:root{
 --c-primary:${safeColor(s.colorPrimary)};
 --c-accent:${safeColor(s.colorAccent)};
@@ -49,12 +50,4 @@ export function themeCss(s: ThemeInput) {
 /** Only allow hex colors into the inline <style>, so settings can't inject CSS. */
 function safeColor(c: string) {
   return /^#[0-9a-fA-F]{3,8}$/.test(c) ? c : "#000000";
-}
-
-/** Google Fonts stylesheet URL for the chosen fonts. */
-export function googleFontsUrl(fonts: string[]) {
-  const families = [...new Set(fonts.filter(Boolean))]
-    .map((f) => `family=${encodeURIComponent(f).replace(/%20/g, "+")}:ital,wght@0,400;0,600;0,700;1,400`)
-    .join("&");
-  return `https://fonts.googleapis.com/css2?${families}&display=swap`;
 }

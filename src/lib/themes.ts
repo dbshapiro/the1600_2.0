@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ALL_FONTS } from "./fonts";
+import { FONT_NAME } from "./fonts/faces";
 
 /**
  * The rules for a theme: a name, six colors and three fonts. Used by the
@@ -10,8 +10,9 @@ const color = z
   .string()
   .regex(/^#[0-9a-f]{6}$/i, "Colors must be 6-digit hex values like #1a2b3c")
   .toLowerCase();
-// Fonts end up inside a <style> tag and a Google Fonts URL, so only allow the curated list.
-const font = z.string().refine((f) => ALL_FONTS.includes(f), "Unknown font");
+// This only says the name is safe to put in a <style> tag. Whether the site HAS
+// the font is up to the database: save with saveWithFonts() in src/lib/fonts/library.ts.
+const font = z.string().regex(FONT_NAME, "Unknown font");
 
 export const themeShape = {
   colorPrimary: color,

@@ -7,13 +7,14 @@ import { SortableContext, arrayMove, verticalListSortingStrategy } from "@dnd-ki
 import {
   createCategoryAction,
   deleteCategoryAction,
-  mergeCategoriesAction,
   saveCategoryTreeAction,
   updateCategoryAction,
 } from "@/app/admin/(panel)/categories/actions";
 import { slugify } from "@/lib/slug";
 import { SortableRow, useDragSensors } from "./SortableRow";
 import { ConfirmButton } from "./ConfirmButton";
+import { MergeBar } from "./MergeBar";
+import { MergeDialog } from "./MergeDialog";
 import { Flash, btnPrimary, btnSecondary, card, inputCls } from "./ui";
 
 export type CategoryNode = {
@@ -48,6 +49,9 @@ export function CategoryTree({ initial }: { initial: CategoryNode[] }) {
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
   const sensors = useDragSensors();
+  const [tickedIds, setTickedIds] = useState<string[]>([]);
+  const [merging, setMerging] = useState<string[] | null>(null); // the merge dialog is open for these
+  const ticked = nodes.filter((n) => tickedIds.includes(n.id)); // drops any that no longer exist
 
   const top = nodes.filter((n) => !n.parentId);
   const kids = (id: string) => nodes.filter((n) => n.parentId === id);
@@ -102,6 +106,8 @@ export function CategoryTree({ initial }: { initial: CategoryNode[] }) {
       canNest={!hasKids(n.id)}
       onMakeTopLevel={n.parentId ? () => makeTopLevel(n) : undefined}
       onDone={done}
+      ticked={tickedIds.includes(n.id)}
+      onTick={() => setTickedIds((t) => (t.includes(n.id) ? t.filter((x) => x !== n.id) : [...t, n.id]))}
     />
   );
 
@@ -109,6 +115,13 @@ export function CategoryTree({ initial }: { initial: CategoryNode[] }) {
     <div className="space-y-6">
       <Flash msg={msg} />
       <NewCategory parents={top} onDone={done} />
+      <MergeBar
+        plural="categories"
+        hint="Two categories that should be one? Tick them, then merge."
+        ticked={ticked}
+        onMerge={() => setMerging(ticked.map((n) => n.id))}
+        onClear={() => setTickedIds([])}
+      />
       <DndContext id="categories-dnd" sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <div className={`${card} divide-y`}>
           <SortableContext items={top.map((t) => t.id)} strategy={verticalListSortingStrategy}>
@@ -137,6 +150,21 @@ export function CategoryTree({ initial }: { initial: CategoryNode[] }) {
         </div>
       </DndContext>
       {pending && <p className="text-sm text-neutral-500">Saving…</p>}
+      {merging && (
+        <MergeDialog
+          kind="category"
+          ids={merging}
+          onClose={(stale) => {
+            setMerging(null);
+            if (stale) router.refresh();
+          }}
+          onMerged={(text) => {
+            setTickedIds([]);
+            done({ ok: true, message: text });
+            window.scrollTo({ top: 0 }); // the message is at the top
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -149,6 +177,8 @@ function CategoryRow({
   canNest,
   onMakeTopLevel,
   onDone,
+  ticked,
+  onTick,
 }: {
   node: CategoryNode;
   handle: React.ReactNode;
@@ -157,17 +187,22 @@ function CategoryRow({
   canNest: boolean;
   onMakeTopLevel?: () => void;
   onDone: (r: { ok: boolean; message?: string }) => void;
+  ticked: boolean;
+  onTick: () => void;
 }) {
-  const [panel, setPanel] = useState<"edit" | "merge" | null>(null);
+  const [editing, setEditing] = useState(false);
   const [pending, start] = useTransition();
   const closeOnOk = (r: { ok: boolean; message?: string }) => {
     onDone(r);
-    if (r.ok) setPanel(null);
+    if (r.ok) setEditing(false);
   };
   return (
-    <div className="px-3 py-2">
+    <div className={`px-3 py-2 ${ticked ? "bg-neutral-100" : ""}`}>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         {handle}
+        <label className="-m-1 cursor-pointer p-1">
+          <input type="checkbox" className="block" aria-label={`Tick ${node.name} to merge`} checked={ticked} onChange={onTick} />
+        </label>
         <span className="font-medium">{node.name}</span>
         <code className="text-xs text-neutral-500">/{node.slug}</code>
         {node.type === "GAMES" && <span className="rounded bg-purple-50 px-1.5 py-0.5 text-xs text-purple-700">Games</span>}
@@ -184,11 +219,8 @@ function CategoryRow({
           <Link href={`/admin/export?category=${node.id}`} className="text-blue-700 hover:underline">
             Export
           </Link>
-          <button type="button" onClick={() => setPanel(panel === "edit" ? null : "edit")} className="text-blue-700 hover:underline">
+          <button type="button" onClick={() => setEditing(!editing)} className="text-blue-700 hover:underline">
             Edit
-          </button>
-          <button type="button" onClick={() => setPanel(panel === "merge" ? null : "merge")} className="text-blue-700 hover:underline">
-            Merge
           </button>
           <ConfirmButton
             pending={pending}
@@ -204,8 +236,7 @@ function CategoryRow({
           </ConfirmButton>
         </span>
       </div>
-      {panel === "edit" && <CategoryForm node={node} parents={canNest ? parents : []} onDone={closeOnOk} />}
-      {panel === "merge" && <MergeForm node={node} all={all} onDone={closeOnOk} />}
+      {editing && <CategoryForm node={node} parents={canNest ? parents : []} onDone={closeOnOk} />}
     </div>
   );
 }
@@ -291,42 +322,6 @@ function CategoryForm({ node, parents, onDone }: { node: CategoryNode; parents: 
         {pending ? "Saving…" : "Save category"}
       </button>
     </form>
-  );
-}
-
-function MergeForm({ node, all, onDone }: { node: CategoryNode; all: CategoryNode[]; onDone: (r: { ok: boolean; message?: string }) => void }) {
-  const [into, setInto] = useState("");
-  const [pending, start] = useTransition();
-  const target = all.find((c) => c.id === into);
-  const label = (c: CategoryNode) => {
-    const p = all.find((x) => x.id === c.parentId);
-    return p ? `${p.name} › ${c.name}` : c.name;
-  };
-  return (
-    <div className="mt-3 flex flex-wrap items-center gap-2 border-t pt-3 text-sm">
-      <span>Merge “{node.name}” into</span>
-      <select value={into} onChange={(e) => setInto(e.target.value)} className="rounded border px-2 py-1">
-        <option value="">Choose…</option>
-        {all
-          .filter((c) => c.id !== node.id)
-          .map((c) => (
-            <option key={c.id} value={c.id}>
-              {label(c)}
-            </option>
-          ))}
-      </select>
-      {target && (
-        <ConfirmButton
-          pending={pending}
-          confirmLabel="Yes, merge"
-          question={`Move ${node.count} article${node.count === 1 ? "" : "s"} to “${target.name}” and delete “${node.name}”?`}
-          onConfirm={() => start(async () => onDone(await mergeCategoriesAction(node.id, into)))}
-          className={btnSecondary}
-        >
-          Merge
-        </ConfirmButton>
-      )}
-    </div>
   );
 }
 

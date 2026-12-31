@@ -13,7 +13,9 @@ export async function saveShortcutsAction(input: CustomKeys): Promise<ActionResu
     const custom = readCustom(input);
     const keys = withCustom(custom);
     if (SHORTCUTS.some((s) => clashWith(s.id, keys[s.id], keys))) return { ok: false, message: "Two shortcuts can’t use the same keys." };
-    await db.user.update({ where: { id: session.userId }, data: { shortcuts: custom } });
+    // updateMany, because it reports 0 instead of failing if this login's account no longer exists.
+    const { count } = await db.user.updateMany({ where: { id: session.userId }, data: { shortcuts: custom } });
+    if (!count) return { ok: false, message: "Your account wasn’t found, so nothing was saved. Sign out, then sign in again." };
     revalidatePath("/admin", "layout"); // the shortcuts are loaded there, for every admin page
     return { ok: true };
   });

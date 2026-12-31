@@ -1,7 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { upload } from "@vercel/blob/client";
 
 type Option = { id: string; label?: string; name?: string };
 const ACCEPT_SINGLE = ".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -34,6 +33,7 @@ export function ImportForms({ editions, categories, blobUpload }: { editions: Op
         const uploaded: { url: string; filename: string }[] = [];
         for (const [i, f] of files.entries()) {
           setProgress(`Uploading ${f.name} (${i + 1}/${files.length})…`);
+          const { upload } = await import("@vercel/blob/client"); // only needed on Vercel
           const blob = await upload(`imports/${f.name}`, f, {
             access: "public",
             handleUploadUrl: "/api/blob-upload",

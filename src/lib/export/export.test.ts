@@ -6,7 +6,7 @@ vi.mock("@/lib/db", () => ({ db: {} })); // these tests never touch a database
 
 import type { ArticleWithRelations } from "@/lib/queries";
 import { textToDoc } from "@/lib/richtext";
-import { archivePathFor, uploadUrlsIn } from "./archive";
+import { archivePathFor, uploadUrlsIn } from "./uploads";
 import { articleToPdf } from "./pdf";
 import { richText, toRecord } from "./record";
 import { inside, openArchive } from "./restore";

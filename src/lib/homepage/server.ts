@@ -1,14 +1,15 @@
 import "server-only";
 import { db } from "../db";
-import { articleInclude, type ArticleWithRelations } from "../queries";
+import { articleSummary, type ArticleSummary } from "../queries";
 import { autoArrange, frontPageOrder } from "./arrange";
+import { fitByEstimate } from "./fit";
 import { closeGaps } from "./grid";
 import { sanitizeLayout } from "./schema";
 import type { CardArticle, CardMap, HomepageBlock, HomepageLayoutData } from "./types";
 import { articlePathFor } from "../urls";
 
 /** Convert a full article row into the small JSON shape a homepage card needs. */
-export function toCard(a: ArticleWithRelations): CardArticle {
+export function toCard(a: ArticleSummary): CardArticle {
   const cat = a.categories[0]?.category;
   return {
     id: a.id,
@@ -30,7 +31,7 @@ export async function loadCards(ids: string[]): Promise<CardMap> {
   if (unique.length === 0) return {};
   const rows = await db.article.findMany({
     where: { id: { in: unique }, status: "PUBLISHED" },
-    include: articleInclude,
+    ...articleSummary,
   });
   return Object.fromEntries(rows.map((r) => [r.id, toCard(r)]));
 }
@@ -44,20 +45,22 @@ export type ResolvedLayout = { blocks: HomepageBlock[]; cards: CardMap };
 /**
  * Prepare a stored layout for display: drop article blocks whose article is
  * missing or unpublished. If any were dropped, the rest floats up to fill the
- * holes; otherwise blocks stay exactly where the manager put them.
+ * holes; otherwise blocks stay exactly where the manager put them. A story that
+ * has lost its photo since the layout was saved shrinks to about its text.
  */
 export async function resolveLayout(json: unknown): Promise<ResolvedLayout> {
   const { blocks } = sanitizeLayout(json);
   const cards = await loadCards(articleIdsOf(blocks));
   const visible = blocks.filter((b) => b.type !== "article" || cards[b.articleId]);
-  return { blocks: visible.length < blocks.length ? closeGaps(visible) : visible, cards };
+  const placed = visible.length < blocks.length ? closeGaps(visible) : visible;
+  return { blocks: fitByEstimate(placed, cards, { onlyLoose: true }), cards };
 }
 
 /** Published articles of an edition, newest first, as cards. */
 export async function editionCards(editionId: string): Promise<CardArticle[]> {
   const rows = await db.article.findMany({
     where: { editionId, status: "PUBLISHED" },
-    include: articleInclude,
+    ...articleSummary,
     orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
   });
   return rows.map(toCard);
@@ -84,13 +87,14 @@ export async function fallbackHomepage(): Promise<ResolvedLayout> {
     : (
         await db.article.findMany({
           where: { status: "PUBLISHED" },
-          include: articleInclude,
+          ...articleSummary,
           orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
           take: 13,
         })
       ).map(toCard);
   const layout = arrangeCards(cards);
-  return { blocks: layout.blocks, cards: Object.fromEntries(cards.map((c) => [c.id, c])) };
+  const byId = Object.fromEntries(cards.map((c) => [c.id, c]));
+  return { blocks: fitByEstimate(layout.blocks, byId), cards: byId };
 }
 
 /** What the public homepage shows: the published layout, or the automatic fallback. */
@@ -104,6 +108,7 @@ export async function getPublicHomepage(): Promise<ResolvedLayout> {
 }
 
 /** Get (or create) the singleton layout row. */
-export function getLayoutRow() {
-  return db.homepageLayout.upsert({ where: { id: "home" }, update: {}, create: { id: "home" } });
+export async function getLayoutRow() {
+  const saved = await db.homepageLayout.findUnique({ where: { id: "home" } });
+  return saved ?? db.homepageLayout.upsert({ where: { id: "home" }, update: {}, create: { id: "home" } });
 }

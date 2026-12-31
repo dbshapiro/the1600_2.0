@@ -4,7 +4,7 @@ import { PageHeader, card } from "@/components/admin/ui";
 import { ExportForm, type ExportOption } from "@/components/admin/ExportForm";
 import { categoryOptions } from "@/lib/articles/options";
 import { db } from "@/lib/db";
-import { uploadUrlsIn } from "@/lib/export/archive";
+import { uploadUrlsIn } from "@/lib/export/uploads";
 import { localPathForUrl } from "@/lib/storage";
 
 export const metadata = { title: "Export & backup" };

@@ -6,19 +6,18 @@
 import { AiError, friendlyError, withRetry } from "./errors";
 import { extractJson } from "./json";
 import { pingSchema } from "./schema";
-import { callAnthropic } from "./providers/anthropic";
-import { callGemini } from "./providers/gemini";
 import { callLocal, normalizeBaseUrl } from "./providers/local";
-import { callOpenAI } from "./providers/openai";
 import type { ProviderId } from "./providers";
 import type { ProviderImpl, StructuredRequest } from "./types";
 
 export type { StructuredRequest };
 
+// Each company's library is big, so it's only loaded when that AI is really
+// asked something. Pages that just show which AI is chosen stay quick.
 export const IMPLS: Record<ProviderId, ProviderImpl> = {
-  gemini: callGemini,
-  anthropic: callAnthropic,
-  openai: callOpenAI,
+  gemini: async (...args) => (await import("./providers/gemini")).callGemini(...args),
+  anthropic: async (...args) => (await import("./providers/anthropic")).callAnthropic(...args),
+  openai: async (...args) => (await import("./providers/openai")).callOpenAI(...args),
   local: callLocal,
 };
 

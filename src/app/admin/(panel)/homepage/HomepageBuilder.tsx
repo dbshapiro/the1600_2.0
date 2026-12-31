@@ -66,7 +66,6 @@ export function HomepageBuilder({
   // clear put on the canvas: any later change (add, load, restore, discard)
   // swaps in a different array, which withdraws the Undo without extra tracking.
   const [cleared, setCleared] = useState<{ removed: HomepageBlock[]; empty: HomepageBlock[] } | null>(null);
-  const pendingFit = useRef(new Set<string>());
   const scrollTo = useRef<string | null>(null);
 
   const currentJson = serialize(blocks);
@@ -116,13 +115,22 @@ export function HomepageBuilder({
 
   const onBlocksChange = useCallback((update: (prev: HomepageBlock[]) => HomepageBlock[]) => setBlocks(update), []);
 
+  /** The canvas measured some blocks that aren't as tall as their content needs. */
+  function onFit(fitted: HomepageBlock[]) {
+    setBlocks(fitted);
+    // With no edits yet, this is a layout that was just opened, so say why it now has unsaved changes.
+    if (!dirty) {
+      const text = "Stories were resized to fit their text. Save the draft to keep this.";
+      setStatus((prev) => ({ kind: "ok", text: prev?.kind === "ok" ? `${prev.text} ${text}` : text }));
+    }
+  }
+
   function mergeCards(list: CardArticle[] | CardMap) {
     const entries = Array.isArray(list) ? list.map((c) => [c.id, c] as const) : Object.entries(list);
     setCards((prev) => ({ ...prev, ...Object.fromEntries(entries) }));
   }
 
-  function addBlocks(newBlocks: HomepageBlock[], { replace = false, fit = false } = {}) {
-    if (fit) newBlocks.forEach((b) => pendingFit.current.add(b.id));
+  function addBlocks(newBlocks: HomepageBlock[], { replace = false } = {}) {
     setBlocks((prev) => (replace ? newBlocks : [...prev, ...newBlocks]));
     if (newBlocks.length === 1) setSelectedId(newBlocks[0].id);
     scrollTo.current = newBlocks[0]?.id ?? null;
@@ -137,14 +145,14 @@ export function HomepageBuilder({
       return;
     }
     const items = frontPageOrder(chosen.map((c) => ({ articleId: c.id, hasImage: !!c.image })));
-    addBlocks(autoArrange(items, replace ? 0 : layoutBottom(blocks)), { replace, fit: true });
+    addBlocks(autoArrange(items, replace ? 0 : layoutBottom(blocks)), { replace });
     setPanel(null);
     setStatus({ kind: "ok", text: `Added ${chosen.length} stories. Drag and resize to taste, then Save draft.` });
   }
 
   function addArticle(card: CardArticle) {
     mergeCards([card]);
-    addBlocks([newArticleBlock({ articleId: card.id, hasImage: !!card.image }, layoutBottom(blocks))], { fit: true });
+    addBlocks([newArticleBlock({ articleId: card.id, hasImage: !!card.image }, layoutBottom(blocks))]);
     setPanel(null);
   }
 
@@ -154,7 +162,6 @@ export function HomepageBuilder({
     setCleared({ removed: blocks, empty });
     setBlocks(empty);
     setSelectedId(null);
-    pendingFit.current.clear();
     setPanel(null);
     setStatus({ kind: "ok", text: "Homepage cleared. This isn’t saved yet." });
   }
@@ -283,7 +290,7 @@ export function HomepageBuilder({
           <div>
             <h1 className="text-2xl font-semibold">Homepage</h1>
             <p className="text-sm text-neutral-500">
-              Drag a block to move it. Click it to resize it or change its options. Everything snaps to the grid, and blocks in the way move down.
+              Drag a block to move it. Click it to resize it or change its options. Everything snaps to the grid, and blocks in the way move down. Stories without a photo fit their text.
             </p>
           </div>
           <div className="flex items-center gap-3 text-sm">
@@ -466,7 +473,7 @@ export function HomepageBuilder({
           selectedId={selectedId}
           onSelect={setSelectedId}
           onBlocksChange={onBlocksChange}
-          pendingFit={pendingFit}
+          onFit={onFit}
         />
       </div>
     </>

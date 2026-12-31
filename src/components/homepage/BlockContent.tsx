@@ -67,6 +67,13 @@ export function Divider({ block }: { block: DividerBlock }) {
   );
 }
 
+/** Wraps exactly like the editor's text box, so a block is the same height while typing as on the site. */
 export function TextContent({ block }: { block: TextBlock }) {
-  return <div className="h-full whitespace-pre-line py-3 font-body text-base leading-relaxed text-ink">{block.text}</div>;
+  return (
+    <div className="h-full whitespace-pre-wrap break-words py-3 font-body text-base leading-relaxed text-ink">
+      {block.text}
+      {/* Browsers ignore a final line break unless something (here, an invisible character) follows it. */}
+      {(!block.text || block.text.endsWith("\n")) && "\u200b"}
+    </div>
+  );
 }

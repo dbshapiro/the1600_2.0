@@ -24,7 +24,7 @@ import { BuilderCanvas } from "./BuilderCanvas";
 import { SnapshotsPanel } from "./SnapshotsPanel";
 import type { SnapshotSummary } from "./snapshots";
 
-type Panel = "edition" | "article" | "snapshot" | "publish" | null;
+type Panel = "edition" | "article" | "snapshot" | "clear" | "publish" | null;
 type Status = { kind: "ok" | "error"; text: string } | null;
 
 const serialize = (blocks: HomepageBlock[]) => JSON.stringify({ blocks });
@@ -61,11 +61,16 @@ export function HomepageBuilder({
   const [showSnapshots, setShowSnapshots] = useState(false);
   const [status, setStatus] = useState<Status>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  // Set by "Clear homepage" so it can be undone. `empty` is the exact array the
+  // clear put on the canvas: any later change (add, load, restore, discard)
+  // swaps in a different array, which withdraws the Undo without extra tracking.
+  const [cleared, setCleared] = useState<{ removed: HomepageBlock[]; empty: HomepageBlock[] } | null>(null);
   const pendingFit = useRef(new Set<string>());
   const scrollTo = useRef<string | null>(null);
 
   const currentJson = serialize(blocks);
   const dirty = currentJson !== savedJson;
+  const canUndoClear = cleared?.empty === blocks;
   const layout = useMemo<HomepageLayoutData>(() => ({ blocks }), [blocks]);
   const onPage = useMemo(
     () => new Set(blocks.flatMap((b) => (b.type === "article" ? [b.articleId] : []))),
@@ -139,6 +144,24 @@ export function HomepageBuilder({
     mergeCards([card]);
     addBlocks([newArticleBlock({ articleId: card.id, hasImage: !!card.image }, layoutBottom(blocks))], { fit: true });
     setPanel(null);
+  }
+
+  /** Empties the canvas only. Like any other edit, nothing is stored until Save draft or Publish. */
+  function clearPage() {
+    const empty: HomepageBlock[] = [];
+    setCleared({ removed: blocks, empty });
+    setBlocks(empty);
+    setSelectedId(null);
+    pendingFit.current.clear();
+    setPanel(null);
+    setStatus({ kind: "ok", text: "Homepage cleared. This isn’t saved yet." });
+  }
+
+  function undoClear() {
+    if (!cleared || !canUndoClear) return;
+    setBlocks(cleared.removed);
+    setCleared(null);
+    setStatus({ kind: "ok", text: "Everything is back on the page." });
   }
 
   async function run<T>(label: string, fn: () => Promise<T>) {
@@ -241,6 +264,9 @@ export function HomepageBuilder({
     undefined,
     { dateStyle: "medium" },
   )}`;
+  // Unpublished or deleted articles have no card. With no live story at all, the
+  // public page falls back to an automatic layout (see getPublicHomepage).
+  const hasLiveStory = [...onPage].some((id) => cards[id]);
   const isLive = liveJson !== null && liveJson === currentJson;
 
   return (
@@ -295,6 +321,14 @@ export function HomepageBuilder({
             </button>
 
             <div className="ml-auto flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className={btn}
+                disabled={blocks.length === 0 || !!busy}
+                onClick={() => setPanel(panel === "clear" ? null : "clear")}
+              >
+                Clear homepage
+              </button>
               <button type="button" className={btn} disabled={!dirty || !!busy} onClick={discard}>
                 Discard changes
               </button>
@@ -344,8 +378,35 @@ export function HomepageBuilder({
                   onClose={() => setPanel(null)}
                 />
               )}
+              {panel === "clear" && (
+                <div className="space-y-2 text-sm">
+                  <p>
+                    Remove {blocks.length === 1 ? "the 1 item" : `all ${blocks.length} items`} from this page? Your
+                    articles aren’t deleted, and the live homepage won’t change until you publish.
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      className={primary}
+                      disabled={blocks.length === 0 || !!busy}
+                      onClick={clearPage}
+                    >
+                      Clear homepage
+                    </button>
+                    <button type="button" className={btn} onClick={() => setPanel(null)}>
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
               {panel === "publish" && (
                 <div className="space-y-2 text-sm">
+                  {!hasLiveStory && (
+                    <p className="text-amber-700">
+                      There are no published stories on this page, so visitors will see an automatic layout of the
+                      newest edition instead.
+                    </p>
+                  )}
                   <p>
                     Make this layout the live homepage? It will be saved as the draft too, and a “Published” snapshot
                     is recorded so you can roll back.
@@ -363,9 +424,14 @@ export function HomepageBuilder({
             </div>
           )}
 
-          {status && (
-            <p className={`mt-2 px-1 text-sm ${status.kind === "error" ? "text-red-600" : "text-green-700"}`} role="status">
-              {status.text}
+          {(status || canUndoClear) && (
+            <p className={`mt-2 px-1 text-sm ${status?.kind === "error" ? "text-red-600" : "text-green-700"}`} role="status">
+              {status?.text}{" "}
+              {canUndoClear && (
+                <button type="button" className="underline disabled:opacity-50" disabled={!!busy} onClick={undoClear}>
+                  Undo clear
+                </button>
+              )}
             </p>
           )}
         </div>

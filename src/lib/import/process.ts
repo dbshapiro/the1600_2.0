@@ -12,7 +12,7 @@ import { PROVIDERS } from "@/lib/ai/providers";
 import { buildFromPlan, localChecks, unitsFromLayouts, unitsFromParagraphs, type FlagDraft } from "./organize";
 import { replaceFlagsForFile } from "./flags";
 import { matchCategories, matchEdition } from "./match";
-import { DOCX_MIME, PDF_MIME, readStoredFile } from "./files";
+import { DOCX_MIME, PDF_MIME, deleteStoredFile, readStoredFile } from "./files";
 import { emptyParsedArticle, type PagePreview, type ParsedArticle } from "./types";
 
 type Parsed = { article: ParsedArticle; flags: FlagDraft[] };
@@ -32,6 +32,7 @@ const g = globalThis as unknown as { __importInFlight?: Set<string> };
 const inFlight = (g.__importInFlight ??= new Set<string>());
 /** Don't take over a PROCESSING file whose job was touched less than this long ago. */
 const ORPHAN_AFTER_MS = 60_000;
+const DELETED = "This import was deleted.";
 
 /**
  * Process pending files of a job until done or the time budget runs out.
@@ -62,21 +63,23 @@ export async function processJob(jobId: string, budgetMs = 120_000) {
     const claim = await db.importFile.updateMany({ where: { id: file.id, status: "PENDING" }, data: { status: "PROCESSING" } });
     if (claim.count !== 1) continue;
     inFlight.add(file.id);
-    // Touch the job so its updatedAt says "someone is working on this now".
-    await db.importJob.update({ where: { id: jobId }, data: { status: "PROCESSING" } });
     try {
+      // Touch the job so its updatedAt says "someone is working on this now".
+      await db.importJob.update({ where: { id: jobId }, data: { status: "PROCESSING" } });
       const fresh = await db.importJob.findUniqueOrThrow({ where: { id: jobId }, include: { files: true } });
       await processFile(fresh, file, ctx);
       await db.importFile.update({ where: { id: file.id }, data: { status: "READY", error: "" } });
     } catch (e) {
+      const { count } = await db.importFile.updateMany({ where: { id: file.id }, data: { status: "FAILED", error: (e as Error).message.slice(0, 500) } });
+      if (!count) throw new Error(DELETED); // someone deleted the import while it was being read
       console.error("[import] file failed", file.filename, e);
-      await db.importFile.update({ where: { id: file.id }, data: { status: "FAILED", error: (e as Error).message.slice(0, 500) } });
     } finally {
       inFlight.delete(file.id);
     }
   }
 
   const files = await db.importFile.findMany({ where: { jobId }, select: { status: true, filename: true, error: true } });
+  if (!files.length) throw new Error(DELETED);
   const remaining = files.filter((f) => f.status === "PENDING" || f.status === "PROCESSING").length;
   if (remaining === 0) {
     const failed = files.filter((f) => f.status === "FAILED");
@@ -208,7 +211,12 @@ async function processFile(job: JobWithFiles, file: FileRow, ctx: Ctx) {
   }
 
   // ImportFile.images belongs to the PDF image tool, so only touch pages here.
-  await db.importFile.update({ where: { id: file.id }, data: { pageCount, pages: asJson(pages) } });
+  const saved = await db.importFile.updateMany({ where: { id: file.id }, data: { pageCount, pages: asJson(pages) } });
+  if (!saved.count) {
+    // The import was deleted while the AI was working, so nothing points at these previews.
+    for (const p of pages) await deleteStoredFile(p.url);
+    throw new Error(DELETED);
+  }
 
   // Edition: the job's choice wins, else whatever the cover/document says.
   const editionFromText = editionText ? matchEdition(editionText, ctx.editions).edition?.id ?? null : null;

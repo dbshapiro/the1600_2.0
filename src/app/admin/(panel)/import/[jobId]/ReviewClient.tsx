@@ -6,6 +6,7 @@ import { ImageUpload } from "@/components/admin/ImageUpload";
 import { matchWriter, splitWriters } from "@/lib/import/match";
 import type { PagePreview, ParsedArticle } from "@/lib/import/types";
 import type { FlagView } from "@/lib/import/flags";
+import { DeleteImport } from "../DeleteImport";
 import { FlagList } from "@/components/admin/flags/FlagList";
 import {
   addItem,
@@ -13,7 +14,6 @@ import {
   createDrafts,
   createEditionFromText,
   deleteItem,
-  deleteJob,
   duplicateItem,
   mergeIntoPrevious,
   moveItem,
@@ -238,15 +238,9 @@ export function ReviewClient(props: {
               Retry failed files
             </button>
           ) : null}
-          <button
-            type="button"
-            className="rounded border px-3 py-1.5 text-sm text-red-700 hover:bg-red-50"
-            onClick={() => {
-              if (confirm("Delete this import? Drafts already created are kept.")) startTransition(() => deleteJob(job.id));
-            }}
-          >
+          <DeleteImport jobId={job.id} leavePage className="rounded border px-3 py-1.5 text-sm text-red-700 hover:bg-red-50">
             Delete import
-          </button>
+          </DeleteImport>
           <button
             type="button"
             disabled={pending || toCreate === 0}

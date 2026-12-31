@@ -2,6 +2,7 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { aiStatusForImport } from "@/lib/ai";
 import { BackupImport } from "./BackupImport";
+import { DeleteImport } from "./DeleteImport";
 import { ImportForms } from "./ImportForms";
 import { TOOL_ONLY_JOB_MARKER } from "@/lib/pdf-images/types";
 
@@ -22,6 +23,8 @@ const STATUS_LABEL: Record<string, string> = {
   DONE: "Drafts created",
   FAILED: "Failed",
 };
+
+const fileLabel = (files: { filename: string }[]) => (files.length === 1 ? files[0].filename : `${files.length} files`);
 
 export default async function ImportPage() {
   const [editions, categories, jobs] = await Promise.all([
@@ -63,19 +66,33 @@ export default async function ImportPage() {
         ) : (
           <ul className="divide-y rounded-lg border bg-white">
             {jobs.map((j) => (
-              <li key={j.id}>
-                <Link href={`/admin/import/${j.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-neutral-50">
-                  <span className={`rounded px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[j.status]}`}>{STATUS_LABEL[j.status]}</span>
-                  <span className="font-medium truncate max-w-md">
-                    {j.files.length === 1 ? j.files[0].filename : `${j.files.length} files`}
+              // The row is as wide as the page allows, not the screen, so its layout goes by its own width (@container).
+              <li key={j.id} className="group @container relative hover:bg-neutral-50">
+                <Link href={`/admin/import/${j.id}`} className="flex flex-col gap-y-1 px-4 py-3 @3xl:flex-row @3xl:items-center @3xl:gap-x-4 @3xl:pr-12">
+                  {/* pr-10 keeps a long filename clear of the trash can */}
+                  <span className="flex min-w-0 items-center gap-x-4 pr-10 @3xl:pr-0">
+                    <span className={`shrink-0 rounded px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[j.status]}`}>{STATUS_LABEL[j.status]}</span>
+                    <span className="font-medium truncate max-w-md">{fileLabel(j.files)}</span>
                   </span>
-                  <span className="text-sm text-neutral-500">
-                    {j.kind === "FULL_EDITION" ? "Full edition" : "Single articles"}
-                    {j.editionId && editionLabel.get(j.editionId) ? ` · ${editionLabel.get(j.editionId)}` : ""}
-                    {` · ${j._count.items} item${j._count.items === 1 ? "" : "s"}`}
+                  <span className="flex flex-wrap items-center gap-x-4 @3xl:flex-1 @3xl:shrink-0 @3xl:flex-nowrap @3xl:whitespace-nowrap">
+                    <span className="text-sm text-neutral-500">
+                      {j.kind === "FULL_EDITION" ? "Full edition" : "Single articles"}
+                      {j.editionId && editionLabel.get(j.editionId) ? ` · ${editionLabel.get(j.editionId)}` : ""}
+                      {` · ${j._count.items} item${j._count.items === 1 ? "" : "s"}`}
+                    </span>
+                    <span className="ml-auto text-xs text-neutral-400">{j.createdAt.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}</span>
                   </span>
-                  <span className="ml-auto text-xs text-neutral-400">{j.createdAt.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}</span>
                 </Link>
+                {/* Beside the link, not inside it, so clicking it doesn't open the import. Touch screens can't hover, so there it always shows. */}
+                <DeleteImport
+                  jobId={j.id}
+                  label={`Delete import ${fileLabel(j.files)}`}
+                  className="absolute right-2 top-2 rounded p-2 text-neutral-500 opacity-0 hover:bg-red-50 hover:text-red-700 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6" />
+                  </svg>
+                </DeleteImport>
               </li>
             ))}
           </ul>

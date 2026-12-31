@@ -53,8 +53,9 @@ export async function replaceFlagsForFile(
   const stale = await db.importItem.findMany({ where: { jobId, fileId, articleId: null }, select: { id: true } });
   await db.contentFlag.deleteMany({ where: { importItemId: { in: stale.map((s) => s.id) }, articleId: null } });
   const job = await db.importJob.findUnique({ where: { id: jobId }, select: { kind: true } });
+  if (!job) return; // deleted meanwhile: don't leave flags behind that belong to nothing
   // A full edition has exactly one file, so its job-level flags belong to it.
-  if (job?.kind === "FULL_EDITION") await db.contentFlag.deleteMany({ where: { importJobId: jobId, importItemId: null, articleId: null } });
+  if (job.kind === "FULL_EDITION") await db.contentFlag.deleteMany({ where: { importJobId: jobId, importItemId: null, articleId: null } });
 
   const rows = [
     ...items.flatMap(({ itemId, flags }) => flags.map((f) => ({ ...clip(f), importItemId: itemId, importJobId: jobId }))),

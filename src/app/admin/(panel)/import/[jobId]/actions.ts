@@ -8,8 +8,9 @@ import { revalidateSite } from "@/lib/revalidate";
 import { uniqueSlug } from "@/lib/slug";
 import { editionLabel, editionSlug, editionSortKey, parseEdition } from "@/lib/editions";
 import type { Prisma } from "@/generated/prisma/client";
+import { attempt, type ActionResult } from "@/lib/articles/result";
 import { commitJob } from "@/lib/import/commit";
-import { deleteImportJob } from "@/lib/import/jobs";
+import { deleteImportJob, importContents } from "@/lib/import/jobs";
 import { emptyParsedArticle, type ParsedArticle } from "@/lib/import/types";
 import { setImportItemImage } from "@/lib/import/item-image";
 import { deleteItemFlags, moveItemFlags } from "@/lib/import/flags";
@@ -256,9 +257,29 @@ export async function rerunJob(jobId: string) {
   revalidatePath(`/admin/import/${jobId}`);
 }
 
-export async function deleteJob(jobId: string) {
+/** Fresh counts for the delete dialog. Null when the import is already gone. */
+export async function getImportContents(jobId: string) {
   await requireAdmin();
-  await deleteImportJob(jobId);
+  return importContents(z.string().min(1).parse(jobId));
+}
+
+/**
+ * Delete an import. `articles` is how many of its articles the person ticked
+ * to delete too (left out = keep them); which ones is worked out on the server.
+ */
+export async function deleteJob(input: { jobId: string; articles?: number; leavePage: boolean }): Promise<ActionResult> {
+  await requireAdmin();
+  const { jobId, articles, leavePage } = z
+    .object({ jobId: z.string().min(1), articles: z.number().int().positive().optional(), leavePage: z.boolean() })
+    .parse(input);
+  const result: ActionResult = await attempt<undefined>(async () => {
+    await deleteImportJob(jobId, { articles });
+    return { ok: true };
+  });
+  if (!result.ok) return result;
+  if (articles) revalidateSite();
   revalidatePath("/admin/import");
-  redirect("/admin/import");
+  // The review page of a deleted import no longer exists, so leave it.
+  if (leavePage) redirect("/admin/import");
+  return result;
 }

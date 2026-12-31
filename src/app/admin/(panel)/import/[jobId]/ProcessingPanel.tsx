@@ -42,6 +42,11 @@ export function ProcessingPanel({ jobId, files: initialFiles, aiName }: { jobId:
     const t = setInterval(async () => {
       setElapsed((e) => e + 3);
       const res = await fetch(`/api/admin/import/${jobId}`).catch(() => null);
+      if (res?.status === 404) {
+        // Deleted in another tab: refresh to the "not found" page instead of spinning forever.
+        clearInterval(t);
+        router.refresh();
+      }
       if (!res?.ok) return;
       const json = await res.json();
       setFiles(json.files);

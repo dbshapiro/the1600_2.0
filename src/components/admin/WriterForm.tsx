@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { deleteWriterAction, mergeWritersAction, updateWriterAction } from "@/app/admin/(panel)/writers/actions";
+import { deleteWriterAction, updateWriterAction } from "@/app/admin/(panel)/writers/actions";
 import { slugify } from "@/lib/slug";
 import { ImageUpload, type UploadedMedia } from "./ImageUpload";
 import { ConfirmButton } from "./ConfirmButton";
@@ -10,13 +10,11 @@ import { Flash, btnPrimary, btnSecondary, card, inputCls } from "./ui";
 
 export type WriterData = { id: string; name: string; slug: string; bio: string; photo: UploadedMedia | null; count: number };
 
-export function WriterForm({ writer, others }: { writer: WriterData; others: { id: string; name: string; suggested: boolean }[] }) {
+export function WriterForm({ writer }: { writer: WriterData }) {
   const router = useRouter();
   const [w, setW] = useState(writer);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [mergeInto, setMergeInto] = useState("");
   const [pending, start] = useTransition();
-  const target = others.find((o) => o.id === mergeInto);
 
   return (
     <div className="space-y-6">
@@ -66,24 +64,11 @@ export function WriterForm({ writer, others }: { writer: WriterData; others: { i
         </div>
       </form>
 
-      <div className={`${card} space-y-3 p-4`}>
-        <h2 className="font-medium">Merge into another writer</h2>
-        <p className="text-sm text-neutral-600">
-          Use this for duplicates (e.g. “Tillie Solomon ‘27” and “Tillie Solomon”). All of this writer&apos;s articles move to the
-          chosen writer, then this writer is deleted.
-        </p>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <select value={mergeInto} onChange={(e) => setMergeInto(e.target.value)} className={`${inputCls} w-auto`}>
-            <option value="">Choose writer…</option>
-            {others.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.suggested ? "★ " : ""}
-                {o.name}
-              </option>
-            ))}
-          </select>
-          {target && <MergeWriterButton fromId={w.id} fromName={writer.name} intoId={target.id} intoName={target.name} redirect />}
-        </div>
+      <div className={`${card} flex flex-wrap items-center justify-between gap-3 p-4 text-sm`}>
+        <p className="text-neutral-600">Is this person listed more than once? Merge the copies into one writer.</p>
+        <Link href={`/admin/writers?tick=${w.id}`} className={btnSecondary}>
+          Merge with another writer…
+        </Link>
       </div>
 
       <div className={`${card} p-4`}>
@@ -102,47 +87,5 @@ export function WriterForm({ writer, others }: { writer: WriterData; others: { i
         </ConfirmButton>
       </div>
     </div>
-  );
-}
-
-export function MergeWriterButton({
-  fromId,
-  fromName,
-  intoId,
-  intoName,
-  redirect,
-}: {
-  fromId: string;
-  fromName: string;
-  intoId: string;
-  intoName: string;
-  redirect?: boolean;
-}) {
-  const router = useRouter();
-  const [pending, start] = useTransition();
-  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
-  if (result?.ok) return <span className="text-green-700">{result.text}</span>;
-  return (
-    <span className="inline-flex flex-wrap items-center gap-2">
-      <ConfirmButton
-        pending={pending}
-        confirmLabel="Yes, merge"
-        question={`Merge “${fromName}” into “${intoName}”?`}
-        className={btnSecondary}
-        onConfirm={() =>
-          start(async () => {
-            const r = await mergeWritersAction(fromId, intoId);
-            setResult({ ok: r.ok, text: r.ok ? (r.message ?? "Merged") : r.message });
-            if (r.ok) {
-              if (redirect) router.push(`/admin/writers/${intoId}`);
-              else router.refresh();
-            }
-          })
-        }
-      >
-        Merge “{fromName}” → “{intoName}”
-      </ConfirmButton>
-      {result && !result.ok && <span className="text-red-600">{result.text}</span>}
-    </span>
   );
 }

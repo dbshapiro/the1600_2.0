@@ -5,6 +5,8 @@ import { db } from "@/lib/db";
 import { revalidateSite } from "@/lib/revalidate";
 import { slugify, uniqueSlug } from "@/lib/slug";
 import { attempt, zodMessage, type ActionResult } from "@/lib/articles/result";
+import { mergeSchema, type MergeInput } from "@/lib/merge/plan";
+import { mergeCategories, previewCategoryMerge } from "@/lib/merge/categories";
 
 export type CategoryOption = { id: string; name: string; parentId: string | null; type: "STANDARD" | "GAMES" };
 
@@ -153,34 +155,25 @@ export async function deleteCategoryAction(id: string): Promise<ActionResult> {
   });
 }
 
-/** Move all of A's article links (and subcategories) to B, then delete A. */
-export async function mergeCategoriesAction(fromId: string, intoId: string): Promise<ActionResult> {
+/** Fresh facts for the merge dialog. Changes nothing. */
+export async function previewCategoryMergeAction(ids: string[]): Promise<ActionResult<Awaited<ReturnType<typeof previewCategoryMerge>>>> {
   await requireAdmin();
-  const parsed = z.object({ fromId: z.string().min(1), intoId: z.string().min(1) }).safeParse({ fromId, intoId });
-  if (!parsed.success) return { ok: false, message: zodMessage(parsed.error) };
-  if (fromId === intoId) return { ok: false, message: "Pick two different categories." };
+  const parsed = mergeSchema.safeParse({ ids, keepId: ids?.[0] });
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0].message };
+  return attempt(async () => ({ ok: true, data: await previewCategoryMerge(parsed.data.ids) }));
+}
+
+/** Merge categories: `ids` is everything ticked, including `keepId`, the one to keep. */
+export async function mergeCategoriesAction(input: MergeInput): Promise<ActionResult> {
+  await requireAdmin();
+  const parsed = mergeSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0].message };
   return attempt(async () => {
-    const moved = await db.$transaction(async (tx) => {
-      const [from, into] = await Promise.all([
-        tx.category.findUnique({ where: { id: fromId }, include: { articles: true } }),
-        tx.category.findUnique({ where: { id: intoId } }),
-      ]);
-      if (!from || !into) throw new Error("Category not found");
-      for (const link of from.articles) {
-        const key = { articleId_categoryId: { articleId: link.articleId, categoryId: intoId } };
-        const clash = await tx.articleCategory.findUnique({ where: key });
-        if (!clash) {
-          await tx.articleCategory.create({ data: { articleId: link.articleId, categoryId: intoId, position: link.position } });
-        } else if (link.position < clash.position) {
-          await tx.articleCategory.update({ where: key, data: { position: link.position } });
-        }
-      }
-      // Subcategories of A go under B if B is top-level, otherwise to the top level.
-      await tx.category.updateMany({ where: { parentId: fromId }, data: { parentId: into.parentId ? null : intoId } });
-      await tx.category.delete({ where: { id: fromId } });
-      return from.articles.length;
-    });
+    const r = await mergeCategories(parsed.data);
     revalidateSite();
-    return { ok: true, message: `Merged. ${moved} article link${moved === 1 ? "" : "s"} moved.` };
+    return {
+      ok: true,
+      message: `Merged ${r.removed + 1} categories into “${r.name}”. ${r.articles} article${r.articles === 1 ? "" : "s"} updated.`,
+    };
   });
 }

@@ -21,7 +21,9 @@ export function NewWriterForm() {
         });
       }}
     >
-      <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New writer's name" className={`${inputCls} w-56`} />
+      <div className="w-56">
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New writer's name" className={inputCls} />
+      </div>
       <button disabled={pending || !name.trim()} className={btnPrimary}>
         {pending ? "Adding…" : "Add writer"}
       </button>

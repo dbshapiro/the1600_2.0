@@ -6,7 +6,9 @@ import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { revalidateSite } from "@/lib/revalidate";
 import { slugify, uniqueSlug } from "@/lib/slug";
-import { createWriter, mergeWriters } from "@/lib/articles/writers";
+import { createWriter } from "@/lib/articles/writers";
+import { mergeSchema, type MergeInput } from "@/lib/merge/plan";
+import { mergeWriters, previewWriterMerge } from "@/lib/merge/writers";
 import { attempt, zodMessage, type ActionResult } from "@/lib/articles/result";
 
 export type WriterOption = { id: string; name: string; slug: string };
@@ -46,14 +48,26 @@ export async function updateWriterAction(input: z.input<typeof updateSchema>): P
   });
 }
 
-export async function mergeWritersAction(fromId: string, intoId: string): Promise<ActionResult> {
+/** Fresh facts for the merge dialog. Changes nothing. */
+export async function previewWriterMergeAction(ids: string[]): Promise<ActionResult<Awaited<ReturnType<typeof previewWriterMerge>>>> {
   await requireAdmin();
-  const parsed = z.object({ fromId: z.string().min(1), intoId: z.string().min(1) }).safeParse({ fromId, intoId });
-  if (!parsed.success) return { ok: false, message: zodMessage(parsed.error) };
+  const parsed = mergeSchema.safeParse({ ids, keepId: ids?.[0] });
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0].message };
+  return attempt(async () => ({ ok: true, data: await previewWriterMerge(parsed.data.ids) }));
+}
+
+/** Merge writers: `ids` is everything ticked, including `keepId`, the one to keep. */
+export async function mergeWritersAction(input: MergeInput): Promise<ActionResult> {
+  await requireAdmin();
+  const parsed = mergeSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0].message };
   return attempt(async () => {
-    const { moved } = await mergeWriters(parsed.data.fromId, parsed.data.intoId);
+    const r = await mergeWriters(parsed.data);
     revalidateSite();
-    return { ok: true, message: `Merged. ${moved} article${moved === 1 ? "" : "s"} moved.` };
+    return {
+      ok: true,
+      message: `Merged ${r.removed + 1} writers into “${r.name}”. ${r.articles} article${r.articles === 1 ? "" : "s"} updated.`,
+    };
   });
 }
 

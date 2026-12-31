@@ -64,31 +64,47 @@ export function place<T extends Placed>(blocks: readonly T[], id: string, pos: G
 
 /**
  * Where a drag ends up. Dropping a block onto another of the same size swaps
- * the two; otherwise it's placed and pushes.
+ * the two; otherwise it's placed and pushes. Blocks in `fitted` are as tall as
+ * their text, so between two of those only the width has to match.
  */
-export function drop<T extends Placed>(blocks: readonly T[], id: string, pos: GridPos): T[] {
+export function drop<T extends Placed>(blocks: readonly T[], id: string, pos: GridPos, fitted?: ReadonlySet<string>): T[] {
   const moved = blocks.find((b) => b.id === id);
   const cx = pos.x + pos.w / 2;
   const cy = pos.y + pos.h / 2;
   const under = blocks.find((b) => b.id !== id && cx > b.x && cx < b.x + b.w && cy > b.y && cy < b.y + b.h);
-  if (moved && under && under.w === moved.w && under.h === moved.h) {
-    return blocks.map((b) => (b.id === id ? { ...b, x: under.x, y: under.y } : b.id === under.id ? { ...b, x: moved.x, y: moved.y } : b));
+  if (moved && under && under.w === moved.w && (under.h === moved.h || (fitted?.has(id) && fitted.has(under.id)))) {
+    // Trade places, height included, then give each its own height back.
+    const traded = blocks.map((b) => {
+      const to = b.id === id ? under : b.id === under.id ? moved : null;
+      return to ? { ...b, x: to.x, y: to.y, h: to.h } : b;
+    });
+    return fitHeights(traded, { [id]: moved.h, [under.id]: under.h });
   }
   return place(blocks, id, pos);
 }
 
 /**
- * Make a block taller so its text fits. If it would run into something, all of
- * the page below shifts down together, so rows of stories stay lined up.
+ * Give blocks new heights (in rows, by id) and close up or make room below.
+ *
+ * Works down the page one row of stories at a time, where a row is every block
+ * starting on the same line. Each row keeps the distance it had from the lowest
+ * block above it, so what was directly underneath follows, blank space left on
+ * purpose stays the same size, and stories side by side stay lined up. Blocks
+ * that already overlap are moved just clear of each other.
  */
-export function growTo<T extends Placed>(blocks: readonly T[], id: string, h: number): T[] {
-  const block = blocks.find((b) => b.id === id);
-  if (!block || h <= block.h) return [...blocks];
-  const oldBottom = block.y + block.h;
-  const grown = { ...block, h };
-  const hits = blocks.filter((b) => b.id !== id && b.y >= oldBottom && overlaps(grown, b));
-  const shift = hits.length ? block.y + h - Math.min(...hits.map((b) => b.y)) : 0;
-  return blocks.map((b) => (b.id === id ? grown : shift && b.y >= oldBottom ? { ...b, y: b.y + shift } : b));
+export function fitHeights<T extends Placed>(blocks: readonly T[], heights: Readonly<Record<string, number>>): T[] {
+  const settled: { was: T; now: T }[] = [];
+  for (const top of [...new Set(blocks.map((b) => b.y))].sort((a, b) => a - b)) {
+    const row = blocks.filter((b) => b.y === top);
+    const above = settled.filter(({ was }) => row.some((b) => was.x < b.x + b.w && b.x < was.x + was.w));
+    const lowest = (side: "was" | "now") => Math.max(...above.map((s) => s[side].y + s[side].h));
+    const y = above.length ? lowest("now") + Math.max(0, top - lowest("was")) : top;
+    for (const b of row) {
+      const h = heights[b.id] ?? b.h;
+      settled.push({ was: b, now: y === b.y && h === b.h ? b : { ...b, y, h } });
+    }
+  }
+  return inOrderOf(blocks, settled.map((s) => s.now));
 }
 
 /** Remove a block, and any rows that only it was using. */

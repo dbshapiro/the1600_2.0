@@ -145,7 +145,8 @@ const ruled = (b: HomepageBlock) => b.type === "article" || b.type === "text";
 /**
  * Decide where to draw thin column rules (like a printed paper):
  *  - a vertical rule on the left when a story sits directly to the left
- *  - a horizontal rule on top when a story sits directly above
+ *  - a horizontal rule on top when the nearest thing above is a story, even
+ *    across blank space, so the line over a row of uneven stories is unbroken
  * Headings and dividers draw their own lines, so they don't trigger rules.
  */
 export function computeRules(blocks: readonly HomepageBlock[]): Record<string, BlockRules> {
@@ -157,7 +158,9 @@ export function computeRules(blocks: readonly HomepageBlock[]): Record<string, B
     }
     const others = blocks.filter((o) => o.id !== b.id && ruled(o));
     const left = others.some((o) => o.x + o.w === b.x && o.y < b.y + b.h && b.y < o.y + o.h);
-    const top = others.some((o) => o.y + o.h === b.y && o.x < b.x + b.w && b.x < o.x + o.w);
+    const above = blocks.filter((o) => o.id !== b.id && o.y + o.h <= b.y && o.x < b.x + b.w && b.x < o.x + o.w);
+    const lowest = layoutBottom(above);
+    const top = above.some((o) => ruled(o) && o.y + o.h === lowest);
     out[b.id] = { left, top };
   }
   return out;

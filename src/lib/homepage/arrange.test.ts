@@ -117,4 +117,9 @@ describe("layout helpers", () => {
     expect(rules.below).toEqual({ left: true, top: true });
     expect(rules["under-heading"]).toEqual({ left: false, top: false });
   });
+
+  it("computeRules keeps the line over a row whole when the stories above differ in height", () => {
+    const rules = computeRules([text("short", 0, 0, 6, 3), text("tall", 6, 0, 6, 5), text("a", 0, 5, 6, 3), text("b", 6, 5, 6, 3)]);
+    expect([rules.a.top, rules.b.top, rules.short.top]).toEqual([true, true, false]);
+  });
 });

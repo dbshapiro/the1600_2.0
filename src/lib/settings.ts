@@ -7,12 +7,10 @@ import { db } from "./db";
  * so the layout and pages can all call this without extra queries.
  */
 export const getSiteSettings = cache(async () => {
-  return db.siteSettings.upsert({
-    where: { id: "site" },
-    update: {},
-    create: { id: "site" },
-    include: { logo: true },
-  });
+  const saved = await db.siteSettings.findUnique({ where: { id: "site" }, include: { logo: true } });
+  if (saved) return saved;
+  // Only a brand-new site gets here. Every page needs this row, so don't write to the database each time.
+  return db.siteSettings.upsert({ where: { id: "site" }, update: {}, create: { id: "site" }, include: { logo: true } });
 });
 
 export type SiteSettingsWithLogo = Awaited<ReturnType<typeof getSiteSettings>>;

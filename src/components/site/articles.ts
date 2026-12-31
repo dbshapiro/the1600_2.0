@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { cache } from "react";
-import { articleInclude, getNavCategories } from "@/lib/queries";
+import { articleSummary, getNavCategories } from "@/lib/queries";
 import type { Prisma } from "@/generated/prisma/client";
 
 /** Nav categories, deduped per request (header and footer both need them). */
@@ -34,7 +34,7 @@ export async function listArticles(where: Prisma.ArticleWhereInput, page: number
   const [articles, total] = await Promise.all([
     db.article.findMany({
       where: filter,
-      include: articleInclude,
+      ...articleSummary,
       orderBy: newestFirst,
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,

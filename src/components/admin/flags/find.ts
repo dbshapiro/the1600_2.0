@@ -85,6 +85,13 @@ export function highlightAnchors(items: { containerId: string; anchor: string }[
   const registry = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights;
   const Ctor = (window as unknown as { Highlight?: HighlightCtor }).Highlight;
   if (!registry || !Ctor) return () => {};
+  // Added from here, not globals.css, because Turbopack (the `npm run dev` builder) can't read ::highlight() rules.
+  if (!document.getElementById("flag-anchor-style")) {
+    const style = document.createElement("style");
+    style.id = "flag-anchor-style";
+    style.textContent = "::highlight(flag-anchors) { background-color: #fde68a; color: inherit; }";
+    document.head.append(style);
+  }
   const apply = () => {
     const ranges = items.map((i) => findRange(i.containerId, i.anchor)).filter((r): r is Range => !!r);
     registry.set("flag-anchors", new Ctor(...ranges));

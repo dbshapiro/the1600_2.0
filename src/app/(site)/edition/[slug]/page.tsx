@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { db } from "@/lib/db";
-import { articleInclude, type ArticleWithRelations } from "@/lib/queries";
+import { articleSummary, type ArticleSummary } from "@/lib/queries";
 import { ArticleList } from "@/components/site/ArticleListItem";
 import { editionTitle, newestFirst, published } from "@/components/site/articles";
 
@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return e ? { title: editionTitle(e.label) } : {};
 }
 
-type Group = { key: string; name: string; slug: string | null; order: number[]; articles: ArticleWithRelations[] };
+type Group = { key: string; name: string; slug: string | null; order: number[]; articles: ArticleSummary[] };
 
 export default async function EditionPage({ params }: Props) {
   const { slug } = await params;
@@ -33,7 +33,7 @@ export default async function EditionPage({ params }: Props) {
 
   const articles = await db.article.findMany({
     where: published({ editionId: edition.id }),
-    include: articleInclude,
+    ...articleSummary,
     orderBy: newestFirst,
   });
 

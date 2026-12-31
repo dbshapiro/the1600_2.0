@@ -10,6 +10,17 @@ export const articleInclude = {
   categories: { include: { category: true }, orderBy: { position: "asc" } },
 } satisfies Prisma.ArticleInclude;
 
+/**
+ * For lists and cards: everything but the article's text, which can be very
+ * long and which lists never show. Use as `findMany({ where, ...articleSummary })`.
+ */
+export const articleSummary = {
+  include: articleInclude,
+  omit: { body: true, citations: true, embedHtml: true, customValues: true },
+} satisfies Prisma.ArticleDefaultArgs;
+
+export type ArticleSummary = Prisma.ArticleGetPayload<typeof articleSummary>;
+
 export type ArticleWithRelations = Prisma.ArticleGetPayload<{ include: typeof articleInclude }>;
 
 /** The newest edition by sortOrder (higher = newer). */

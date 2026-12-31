@@ -1,7 +1,6 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { upload } from "@vercel/blob/client";
 
 /**
  * Upload a PDF for the standalone image tool. Mirrors the import screen:
@@ -23,6 +22,7 @@ export function PdfUploadForm({ blobUpload }: { blobUpload: boolean }) {
       let res: Response;
       if (blobUpload) {
         // /api/blob-upload only issues tokens for paths under imports/
+        const { upload } = await import("@vercel/blob/client"); // only needed on Vercel
         const blob = await upload(`imports/${file.name}`, file, {
           access: "public",
           handleUploadUrl: "/api/blob-upload",

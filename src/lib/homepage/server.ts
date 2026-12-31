@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "../db";
-import { articleInclude, type ArticleWithRelations } from "../queries";
+import { articleSummary, type ArticleSummary } from "../queries";
 import { autoArrange, frontPageOrder } from "./arrange";
 import { fitByEstimate } from "./fit";
 import { closeGaps } from "./grid";
@@ -9,7 +9,7 @@ import type { CardArticle, CardMap, HomepageBlock, HomepageLayoutData } from "./
 import { articlePathFor } from "../urls";
 
 /** Convert a full article row into the small JSON shape a homepage card needs. */
-export function toCard(a: ArticleWithRelations): CardArticle {
+export function toCard(a: ArticleSummary): CardArticle {
   const cat = a.categories[0]?.category;
   return {
     id: a.id,
@@ -31,7 +31,7 @@ export async function loadCards(ids: string[]): Promise<CardMap> {
   if (unique.length === 0) return {};
   const rows = await db.article.findMany({
     where: { id: { in: unique }, status: "PUBLISHED" },
-    include: articleInclude,
+    ...articleSummary,
   });
   return Object.fromEntries(rows.map((r) => [r.id, toCard(r)]));
 }
@@ -60,7 +60,7 @@ export async function resolveLayout(json: unknown): Promise<ResolvedLayout> {
 export async function editionCards(editionId: string): Promise<CardArticle[]> {
   const rows = await db.article.findMany({
     where: { editionId, status: "PUBLISHED" },
-    include: articleInclude,
+    ...articleSummary,
     orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
   });
   return rows.map(toCard);
@@ -87,7 +87,7 @@ export async function fallbackHomepage(): Promise<ResolvedLayout> {
     : (
         await db.article.findMany({
           where: { status: "PUBLISHED" },
-          include: articleInclude,
+          ...articleSummary,
           orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
           take: 13,
         })
@@ -108,6 +108,7 @@ export async function getPublicHomepage(): Promise<ResolvedLayout> {
 }
 
 /** Get (or create) the singleton layout row. */
-export function getLayoutRow() {
-  return db.homepageLayout.upsert({ where: { id: "home" }, update: {}, create: { id: "home" } });
+export async function getLayoutRow() {
+  const saved = await db.homepageLayout.findUnique({ where: { id: "home" } });
+  return saved ?? db.homepageLayout.upsert({ where: { id: "home" }, update: {}, create: { id: "home" } });
 }

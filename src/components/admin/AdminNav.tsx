@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 
 // Sidebar links. Each one is a folder under src/app/admin/(panel)/.
@@ -18,6 +18,13 @@ const LINKS = [
   { href: "/admin/export", label: "Export & backup" },
 ];
 
+/** Marks the clicked link straight away, so a click never looks ignored while its page loads. */
+function Pending() {
+  const { pending } = useLinkStatus();
+  if (!pending) return null;
+  return <span role="status" aria-label="Loading" className="absolute inset-0 animate-pulse rounded bg-neutral-900/15 ring-1 ring-neutral-400" />;
+}
+
 export function AdminNav() {
   const path = usePathname();
   return (
@@ -28,9 +35,10 @@ export function AdminNav() {
           <Link
             key={l.href}
             href={l.href}
-            className={`whitespace-nowrap rounded px-3 py-2 ${active ? "bg-neutral-900 text-white" : "hover:bg-neutral-100"}`}
+            className={`relative whitespace-nowrap rounded px-3 py-2 ${active ? "bg-neutral-900 text-white" : "hover:bg-neutral-100"}`}
           >
             {l.label}
+            <Pending />
           </Link>
         );
       })}

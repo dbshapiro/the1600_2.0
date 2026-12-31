@@ -31,6 +31,7 @@ export default async function ArticlesPage({ searchParams }: { searchParams: Pro
       orderBy: { updatedAt: "desc" },
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
+      omit: { body: true, citations: true, embedHtml: true, customValues: true }, // long, and not shown here
       include: {
         edition: true,
         writers: { include: { writer: true }, orderBy: { position: "asc" } },

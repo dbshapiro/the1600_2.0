@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ArticleWithRelations } from "@/lib/queries";
+import type { ArticleSummary } from "@/lib/queries";
 import { Byline } from "./Byline";
 import { CategoryLabel } from "./CategoryLabel";
 import { MediaImage } from "./MediaImage";
@@ -11,7 +11,7 @@ export function ArticleListItem({
   article,
   showCategory = true,
 }: {
-  article: ArticleWithRelations;
+  article: ArticleSummary;
   showCategory?: boolean;
 }) {
   const href = articlePathFor(article);
@@ -54,7 +54,7 @@ export function ArticleList({
   showCategory = true,
   empty = "No articles yet.",
 }: {
-  articles: ArticleWithRelations[];
+  articles: ArticleSummary[];
   showCategory?: boolean;
   empty?: string;
 }) {

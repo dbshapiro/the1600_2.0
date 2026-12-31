@@ -8,7 +8,7 @@ import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { articleInclude } from "@/lib/queries";
+import { articleSummary } from "@/lib/queries";
 import { revalidateSite } from "@/lib/revalidate";
 import { checkLayout, sanitizeLayout } from "@/lib/homepage/schema";
 import { articleIdsOf, editionCards, loadCards, toCard } from "@/lib/homepage/server";
@@ -95,7 +95,7 @@ export async function searchArticles(query: unknown): Promise<Ok<{ cards: CardAr
         ],
       }),
     },
-    include: articleInclude,
+    ...articleSummary,
     orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
     take: 40,
   });

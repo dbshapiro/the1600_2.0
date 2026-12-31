@@ -1,10 +1,10 @@
 import Link from "next/link";
-import type { ArticleWithRelations } from "@/lib/queries";
+import type { ArticleSummary } from "@/lib/queries";
 import { MediaImage } from "./MediaImage";
 import { articlePathFor } from "@/lib/urls";
 
 /** Card for the Games section grid. */
-export function GameCard({ article }: { article: ArticleWithRelations }) {
+export function GameCard({ article }: { article: ArticleSummary }) {
   return (
     <Link href={articlePathFor(article)} className="group block border border-rule p-4 transition-colors hover:border-accent">
       {article.image ? (
@@ -21,7 +21,7 @@ export function GameCard({ article }: { article: ArticleWithRelations }) {
   );
 }
 
-export function GameGrid({ articles }: { articles: ArticleWithRelations[] }) {
+export function GameGrid({ articles }: { articles: ArticleSummary[] }) {
   if (articles.length === 0) return <p className="py-10 font-ui text-sm text-muted">No games yet.</p>;
   return (
     <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">

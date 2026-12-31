@@ -18,7 +18,7 @@ See README.md. In short, two programs must be running:
 | Command | What it does |
 |---|---|
 | `npm run db:local` | starts the database, then returns |
-| `npm run dev` | starts the site at http://localhost:3000; leave it open |
+| `npm run dev` | starts the site at http://localhost:3000; leave it open. The first visit to each page takes a moment longer, because pages are built when first opened. The school's server doesn't have this delay |
 
 ## Getting data out and back in
 

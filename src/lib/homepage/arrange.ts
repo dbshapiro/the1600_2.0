@@ -1,4 +1,3 @@
-import { verticalCompactor } from "react-grid-layout/core";
 import {
   DEFAULT_SHOW,
   GRID_COLUMNS,
@@ -131,23 +130,6 @@ export function newArticleBlock(item: ArrangeItem, y: number, makeId = newBlockI
     w: 4,
     h: item.hasImage ? GRID_H.image : GRID_H.text,
   };
-}
-
-/**
- * Same vertical compaction react-grid-layout applies in the builder: every
- * block floats up until it hits another. Used by the public renderer after it
- * drops blocks whose article is no longer published, so no holes are left.
- */
-export function compactBlocks<T extends HomepageBlock>(blocks: readonly T[]): T[] {
-  const compacted = verticalCompactor.compact(
-    blocks.map((b) => ({ i: b.id, x: b.x, y: b.y, w: b.w, h: b.h })),
-    GRID_COLUMNS,
-  );
-  const pos = new Map(compacted.map((l) => [l.i, l]));
-  return blocks.map((b) => {
-    const p = pos.get(b.id);
-    return p ? { ...b, x: p.x, y: p.y, w: p.w, h: p.h } : b;
-  });
 }
 
 /** Reading order for the stacked mobile view: top to bottom, then left to right. */

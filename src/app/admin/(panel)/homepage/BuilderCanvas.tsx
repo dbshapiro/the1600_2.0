@@ -1,22 +1,16 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import ReactGridLayout, { useContainerWidth, verticalCompactor, type Layout } from "react-grid-layout";
-import { createScaledStrategy } from "react-grid-layout/core";
-// react-grid-layout ships plain CSS for item positioning, the drag placeholder
-// and the resize handles. App Router lets client components import global CSS.
-import "react-grid-layout/css/styles.css";
-import "react-resizable/css/styles.css";
 import { BlockContent } from "@/components/homepage/BlockContent";
 import { RuleLines } from "@/components/homepage/HomepageGrid";
 import { computeRules, layoutBottom, type BlockRules } from "@/lib/homepage/arrange";
+import { columnStep, drop, growTo, place, removeBlock, snapMove, snapResize, type Edge } from "@/lib/homepage/grid";
 import {
   CANVAS_WIDTH,
-  GRID_COLUMNS,
   GRID_GAP_X,
-  GRID_GAP_Y,
   ROW_HEIGHT,
   type ArticleBlock,
   type CardMap,
+  type GridPos,
   type HomepageBlock,
 } from "@/lib/homepage/types";
 
@@ -24,6 +18,13 @@ import {
 const PAD_X = 16;
 /** Room above the first row for the selected block's floating toolbar. */
 const PAD_TOP = 52;
+/** How far the mouse must move before a click counts as a drag, in px. */
+const DRAG_THRESHOLD = 4;
+const STEP = columnStep(CANVAS_WIDTH);
+
+const minWidth = (b: HomepageBlock) => (b.type === "article" ? 2 : 1);
+/** Grid cells → px on the canvas. */
+const toPx = (p: GridPos) => ({ left: p.x * STEP, top: p.y * ROW_HEIGHT, width: p.w * STEP - GRID_GAP_X, height: p.h * ROW_HEIGHT });
 
 type Props = {
   blocks: HomepageBlock[];
@@ -31,143 +32,295 @@ type Props = {
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onBlocksChange: (update: (prev: HomepageBlock[]) => HomepageBlock[]) => void;
-  /** Ids of freshly added blocks that should grow to fit their content once measured. */
+  /** Ids of blocks that were just added or changed, and should grow to fit their content once measured. */
   pendingFit: React.RefObject<Set<string>>;
 };
+
+/** A drag in progress. `preview` is the whole page as it would be if the mouse were released now. */
+type Drag = { id: string; edge: Edge | null; dx: number; dy: number; from: GridPos; preview: HomepageBlock[] };
 
 /**
  * The drag-and-drop canvas.
  *
  * It is drawn at the real desktop width (CANVAS_WIDTH) so headlines wrap the
  * same as on the live site, then shrunk with a CSS transform to fit the admin
- * screen. react-grid-layout v2's `createScaledStrategy(scale)` tells the grid
- * about that transform so mouse movements are converted back correctly.
+ * screen. Mouse distances are divided by that scale to get canvas px.
+ *
+ * Where things land is decided in src/lib/homepage/grid.ts; this file only
+ * draws it and listens to the mouse and keyboard.
  */
 export function BuilderCanvas({ blocks, cards, selectedId, onSelect, onBlocksChange, pendingFit }: Props) {
-  // v2 hook: measures the wrapper with a ResizeObserver. `mounted` is false
-  // during server rendering, when there's no width yet.
-  const { width, containerRef, mounted } = useContainerWidth();
-  const scale = Math.min(1, width / (CANVAS_WIDTH + PAD_X * 2)) || 1;
-  const strategy = useMemo(() => createScaledStrategy(scale), [scale]);
+  const container = useRef<HTMLDivElement>(null);
+  const paper = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0); // 0 until measured in the browser
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const cancelDrag = useRef<(() => void) | null>(null);
+  const scale = Math.min(1, width / (CANVAS_WIDTH + PAD_X * 2));
 
-  const layout: Layout = useMemo(
-    () =>
-      blocks.map((b) => ({
-        i: b.id,
-        x: b.x,
-        y: b.y,
-        w: b.w,
-        h: b.h,
-        minW: b.type === "article" ? 2 : 1,
-        minH: 1,
-      })),
-    [blocks],
+  useLayoutEffect(() => {
+    const el = container.current!;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  useEffect(() => () => cancelDrag.current?.(), []);
+
+  const shown = drag?.preview ?? blocks;
+  const rules = useMemo(() => computeRules(shown), [shown]);
+
+  const fitAfter = useCallback(
+    (id: string, change: (prev: HomepageBlock[]) => HomepageBlock[]) => {
+      pendingFit.current.add(id);
+      onBlocksChange(change);
+    },
+    [onBlocksChange, pendingFit],
   );
-  const rules = useMemo(() => computeRules(blocks), [blocks]);
 
-  // Copy positions back into our blocks after a drag/resize/compaction.
-  // Returning `prev` unchanged when nothing moved avoids a re-render loop.
-  const handleLayoutChange = useCallback(
-    (next: Layout) => {
-      onBlocksChange((prev) => {
-        const byId = new Map(next.map((l) => [l.i, l]));
-        let changed = false;
-        const out = prev.map((b) => {
-          const l = byId.get(b.id);
-          if (!l || (l.x === b.x && l.y === b.y && l.w === b.w && l.h === b.h)) return b;
-          changed = true;
-          return { ...b, x: l.x, y: l.y, w: l.w, h: l.h };
-        });
-        return changed ? out : prev;
+  function startDrag(e: React.PointerEvent, block: HomepageBlock, edge: Edge | null) {
+    if (e.button !== 0) return;
+    const from: GridPos = { x: block.x, y: block.y, w: block.w, h: block.h };
+    const pointer = { x: e.clientX, y: e.clientY };
+    // Measured from the paper, not the window, so scrolling mid-drag counts as movement.
+    const onPaper = () => {
+      const r = paper.current!.getBoundingClientRect();
+      return { x: (pointer.x - r.left) / scale, y: (pointer.y - r.top) / scale };
+    };
+    const origin = onPaper();
+    let result: HomepageBlock[] | null = null;
+    let frame = 0;
+
+    const update = () => {
+      const now = onPaper();
+      const dx = now.x - origin.x;
+      const dy = now.y - origin.y;
+      if (!result && Math.hypot(dx, dy) * scale < DRAG_THRESHOLD) return;
+      result = edge
+        ? place(blocks, block.id, snapResize(from, edge, dx, dy, CANVAS_WIDTH, minWidth(block)))
+        : drop(blocks, block.id, snapMove(from, dx, dy, CANVAS_WIDTH));
+      setDrag({ id: block.id, edge, dx, dy, from, preview: result });
+    };
+    // Scroll the page when the mouse is held near the top or bottom.
+    let last = performance.now();
+    const autoScroll = (now: number) => {
+      frame = requestAnimationFrame(autoScroll);
+      const ms = Math.min(50, now - last);
+      last = now;
+      if (!result) return;
+      const past = Math.min(0, pointer.y - 140) + Math.max(0, pointer.y - (window.innerHeight - 70));
+      if (!past) return;
+      window.scrollBy(0, Math.max(-1, Math.min(1, past / 80)) * ms); // up to 1000 px a second
+      update();
+    };
+    const move = (ev: PointerEvent) => {
+      pointer.x = ev.clientX;
+      pointer.y = ev.clientY;
+      update();
+    };
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", stop);
+      window.removeEventListener("keydown", onKey, true);
+      cancelDrag.current = null;
+      setDrag(null);
+    };
+    const finish = () => {
+      const final = result;
+      stop();
+      onSelect(block.id);
+      if (!final) return;
+      const change = () => final;
+      const same = final.every((b, i) => b.x === blocks[i].x && b.y === blocks[i].y && b.w === blocks[i].w && b.h === blocks[i].h);
+      if (!same) fitAfter(block.id, change);
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key !== "Escape") return;
+      ev.stopPropagation();
+      stop();
+    };
+    cancelDrag.current?.();
+    cancelDrag.current = stop;
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", stop);
+    window.addEventListener("keydown", onKey, true);
+    frame = requestAnimationFrame(autoScroll);
+  }
+
+  // Arrow keys move the selected block one cell; with Shift they resize it.
+  useEffect(() => {
+    if (!selectedId) return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;
+      const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (!dir || e.metaKey || e.ctrlKey || e.altKey) return;
+      e.preventDefault();
+      const [dx, dy] = [dir[0] * STEP, dir[1] * ROW_HEIGHT];
+      fitAfter(selectedId, (prev) => {
+        const b = prev.find((x) => x.id === selectedId);
+        if (!b) return prev;
+        const to = e.shiftKey ? snapResize(b, "se", dx, dy, CANVAS_WIDTH, minWidth(b)) : snapMove(b, dx, dy, CANVAS_WIDTH);
+        if (to.x === b.x && to.y === b.y && to.w === b.w && to.h === b.h) return prev;
+        return place(prev, selectedId, to);
       });
-    },
-    [onBlocksChange],
-  );
-
-  const update = useCallback(
-    (id: string, patch: Partial<HomepageBlock>) =>
-      onBlocksChange((prev) => prev.map((b) => (b.id === id ? ({ ...b, ...patch } as HomepageBlock) : b))),
-    [onBlocksChange],
-  );
-  const remove = useCallback(
-    (id: string) => {
-      onBlocksChange((prev) => prev.filter((b) => b.id !== id));
-      onSelect(null);
-    },
-    [onBlocksChange, onSelect],
-  );
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedId, fitAfter]);
 
   // Extra empty rows at the bottom give room to drag blocks downward.
-  const rows = layoutBottom(blocks) + 6;
+  const rows = Math.max(layoutBottom(shown), layoutBottom(blocks)) + 6;
   const innerHeight = PAD_TOP + rows * ROW_HEIGHT + 24;
+  const target = drag && !drag.edge ? drag.preview.find((b) => b.id === drag.id) : undefined;
 
   return (
     <div
-      ref={containerRef}
+      ref={container}
       className="relative rounded-lg border border-neutral-300 bg-white shadow-sm"
-      style={{ height: innerHeight * scale }}
+      style={{ height: innerHeight * (scale || 1) }}
     >
-      {mounted && (
+      {width > 0 && (
         <div
-          className="hp-theme absolute left-0 top-0 origin-top-left bg-site font-body text-ink"
+          className={`hp-theme absolute left-0 top-0 origin-top-left select-none bg-site font-body text-ink ${drag ? (drag.edge ? "" : "cursor-grabbing") : ""}`}
           style={{
             width: CANVAS_WIDTH + PAD_X * 2,
             height: innerHeight,
             padding: `${PAD_TOP}px ${PAD_X}px 24px`,
             transform: `scale(${scale})`,
           }}
-          onMouseDown={(e) => {
+          onPointerDown={(e) => {
             // Clicking empty paper deselects.
-            const t = e.target as HTMLElement;
-            if (t === e.currentTarget || t.classList.contains("react-grid-layout")) onSelect(null);
+            if (!(e.target as HTMLElement).closest("[data-block-id]")) onSelect(null);
           }}
         >
-          {blocks.length === 0 && (
-            <div className="pointer-events-none absolute inset-x-0 top-40 text-center font-sans text-neutral-400">
-              <p className="text-2xl">Empty front page</p>
-              <p className="mt-2 text-base">Use “Add all articles from edition” above to get started.</p>
-            </div>
-          )}
-          <ReactGridLayout
-            width={CANVAS_WIDTH}
-            layout={layout}
-            gridConfig={{
-              cols: GRID_COLUMNS,
-              rowHeight: ROW_HEIGHT,
-              margin: [GRID_GAP_X, GRID_GAP_Y],
-              containerPadding: [0, 0],
-            }}
-            dragConfig={{ enabled: true, handle: ".hp-drag", cancel: ".hp-nodrag" }}
-            resizeConfig={{ enabled: true, handles: ["se", "e", "s"] }}
-            compactor={verticalCompactor}
-            positionStrategy={strategy}
-            onLayoutChange={handleLayoutChange}
-            style={{ minHeight: rows * ROW_HEIGHT }}
-          >
-            {blocks.map((b) => (
-              <div
-                key={b.id}
-                data-block-id={b.id}
-                className={`group ${b.id === selectedId ? "z-30" : "hover:z-20"}`}
-                onMouseDownCapture={() => onSelect(b.id)}
-              >
-                <GridBlock
-                  block={b}
-                  cards={cards}
-                  rules={rules[b.id]}
-                  selected={b.id === selectedId}
-                  scale={scale}
-                  onChange={(patch) => update(b.id, patch)}
-                  onRemove={() => remove(b.id)}
-                  pendingFit={pendingFit}
-                />
+          <div ref={paper} className="relative" style={{ height: rows * ROW_HEIGHT }}>
+            <GridOverlay strong={!!drag} scale={scale} />
+            {blocks.length === 0 && (
+              <div className="pointer-events-none absolute inset-x-0 top-28 text-center font-sans text-neutral-500">
+                <p className="text-2xl">Empty front page</p>
+                <p className="mt-2 text-base">Use “Add all articles from edition” above to get started.</p>
               </div>
-            ))}
-          </ReactGridLayout>
+            )}
+            {target && (
+              <div aria-hidden className="absolute rounded-sm bg-blue-500/15 outline-2 outline-blue-600 outline" style={toPx(target)} />
+            )}
+            {shown.map((b) => {
+              const moving = !!target && b.id === drag!.id;
+              const selected = b.id === selectedId;
+              const px = toPx(moving ? drag!.from : b);
+              return (
+                <div
+                  key={b.id}
+                  data-block-id={b.id}
+                  tabIndex={0}
+                  role="group"
+                  aria-label={blockLabel(b, cards)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && e.target === e.currentTarget) onSelect(b.id);
+                  }}
+                  onPointerDown={(e) => {
+                    const t = e.target as HTMLElement;
+                    const edge = t.closest<HTMLElement>("[data-edge]")?.dataset.edge as Edge | undefined;
+                    if (!edge && !t.closest("[data-grip]") && t.closest("button, a, input, textarea, [data-nodrag]")) return;
+                    startDrag(e, b, edge ?? null);
+                  }}
+                  className={[
+                    "group absolute focus:outline-none",
+                    moving
+                      ? "z-30 cursor-grabbing bg-site opacity-80 shadow-2xl"
+                      : drag?.id === b.id
+                        ? "z-30"
+                        : `${selected ? "z-30" : "hover:z-20"} motion-safe:transition-[left,top] motion-safe:duration-150`,
+                  ].join(" ")}
+                  style={moving ? { ...px, left: px.left + drag!.dx, top: px.top + drag!.dy } : px}
+                >
+                  <GridBlock
+                    block={b}
+                    cards={cards}
+                    rules={moving ? NO_RULES : rules[b.id]}
+                    selected={selected}
+                    dragging={!!drag}
+                    resizing={!!drag?.edge && drag.id === b.id}
+                    scale={scale}
+                    onChange={(patch) =>
+                      fitAfter(b.id, (prev) => prev.map((x) => (x.id === b.id ? ({ ...x, ...patch } as HomepageBlock) : x)))
+                    }
+                    onGrow={(h) => onBlocksChange((prev) => growTo(prev, b.id, h))}
+                    onRemove={() => {
+                      onBlocksChange((prev) => removeBlock(prev, b.id));
+                      onSelect(null);
+                    }}
+                    pendingFit={pendingFit}
+                  />
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>
   );
+}
+
+const NO_RULES: BlockRules = { left: false, top: false };
+
+function blockLabel(b: HomepageBlock, cards: CardMap) {
+  if (b.type === "article") return `Story: ${cards[b.articleId]?.title ?? "unavailable"}`;
+  if (b.type === "divider") return "Divider";
+  return `${b.type === "heading" ? "Heading" : "Text"}: ${b.text.slice(0, 60)}`;
+}
+
+/** The 12 columns and the rows blocks snap to. Faint at rest, clearer while dragging. */
+function GridOverlay({ strong, scale }: { strong: boolean; scale: number }) {
+  const line = 1 / scale; // one real screen pixel, whatever the canvas is shrunk to
+  return (
+    <div
+      aria-hidden
+      data-grid-overlay
+      className={`pointer-events-none absolute inset-0 transition-opacity ${strong ? "opacity-100" : "opacity-60"}`}
+      style={{
+        backgroundImage: [
+          `repeating-linear-gradient(to bottom, rgb(37 99 235 / 0.2) 0 ${line}px, transparent ${line}px ${ROW_HEIGHT}px)`,
+          `repeating-linear-gradient(to right, rgb(37 99 235 / 0.1) 0 ${STEP - GRID_GAP_X}px, transparent ${STEP - GRID_GAP_X}px ${STEP}px)`,
+        ].join(", "),
+      }}
+    />
+  );
+}
+
+/** Handle positions, as percentages of the block. */
+const HANDLES: { edge: Edge; x: number; y: number; cursor: string }[] = [
+  { edge: "n", x: 50, y: 0, cursor: "ns-resize" },
+  { edge: "s", x: 50, y: 100, cursor: "ns-resize" },
+  { edge: "w", x: 0, y: 50, cursor: "ew-resize" },
+  { edge: "e", x: 100, y: 50, cursor: "ew-resize" },
+  { edge: "nw", x: 0, y: 0, cursor: "nwse-resize" },
+  { edge: "se", x: 100, y: 100, cursor: "nwse-resize" },
+  { edge: "ne", x: 100, y: 0, cursor: "nesw-resize" },
+  { edge: "sw", x: 0, y: 100, cursor: "nesw-resize" },
+];
+
+/** Dots on the edges and corners of the selected block. Each edge can be grabbed along its whole length. */
+function ResizeHandles({ scale }: { scale: number }) {
+  const grab = 14 / scale;
+  return HANDLES.map(({ edge, x, y, cursor }) => (
+    <div
+      key={edge}
+      data-edge={edge}
+      className="absolute z-10 flex -translate-x-1/2 -translate-y-1/2 touch-none items-center justify-center"
+      style={{
+        left: `${x}%`,
+        top: `${y}%`,
+        width: edge === "n" || edge === "s" ? "100%" : grab,
+        height: edge === "e" || edge === "w" ? "100%" : grab,
+        cursor,
+      }}
+    >
+      <span className="rounded-full border-2 border-blue-600 bg-white" style={{ width: 10 / scale, height: 10 / scale }} />
+    </div>
+  ));
 }
 
 function GridBlock({
@@ -175,8 +328,11 @@ function GridBlock({
   cards,
   rules,
   selected,
+  dragging,
+  resizing,
   scale,
   onChange,
+  onGrow,
   onRemove,
   pendingFit,
 }: {
@@ -184,66 +340,72 @@ function GridBlock({
   cards: CardMap;
   rules: BlockRules;
   selected: boolean;
+  /** Something on the page is being dragged, so controls stay out of the way. */
+  dragging: boolean;
+  resizing: boolean;
   scale: number;
   onChange: (patch: Partial<HomepageBlock>) => void;
+  onGrow: (rows: number) => void;
   onRemove: () => void;
   pendingFit: React.RefObject<Set<string>>;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [neededRows, setNeededRows] = useState<number | null>(null);
   const card = block.type === "article" ? cards[block.articleId] : undefined;
-  // Keep the latest onChange in a ref so `measure` doesn't change identity on
-  // every render (which would re-run the effects below each time).
-  const onChangeRef = useRef(onChange);
+  // Keep the latest onGrow in a ref so `measure` doesn't change identity on
+  // every render (which would re-run the effect below each time).
+  const onGrowRef = useRef(onGrow);
   useEffect(() => {
-    onChangeRef.current = onChange;
+    onGrowRef.current = onGrow;
   });
 
-  // Detect clipped content: in the builder each block has a fixed height,
-  // while the live site lets rows grow. Flag it so the manager can "Fit".
-  const measure = useCallback((applyPendingFit = false) => {
-    const el = box.current;
-    if (!el) return;
-    const overflow = el.scrollHeight > el.clientHeight + 2;
-    const rows = Math.ceil(el.scrollHeight / ROW_HEIGHT);
-    setNeededRows(overflow ? rows : null);
-    if (applyPendingFit && pendingFit.current.has(block.id)) {
-      pendingFit.current.delete(block.id);
-      if (overflow) onChangeRef.current({ h: rows });
-    }
-  }, [block.id, pendingFit]);
+  // Text that doesn't fit: blocks that were just added or changed grow by
+  // themselves. Others are only flagged, so opening the editor changes nothing.
+  const measure = useCallback(
+    (applyPendingFit = false) => {
+      const el = box.current?.querySelector("textarea") ?? box.current;
+      if (!el) return;
+      const overflow = el.scrollHeight > el.clientHeight + 2;
+      const rows = Math.ceil(el.scrollHeight / ROW_HEIGHT);
+      setNeededRows(overflow ? rows : null);
+      if (applyPendingFit && pendingFit.current.delete(block.id) && overflow) onGrowRef.current(rows);
+    },
+    [block.id, pendingFit],
+  );
 
   useLayoutEffect(() => {
-    measure();
-  }, [measure, block, card]);
-
-  useEffect(() => {
     let alive = true;
+    measure();
     // Web fonts change text height once they load, so measure again then.
     document.fonts?.ready.then(() => alive && measure(true));
-    const el = box.current;
-    const ro = el ? new ResizeObserver(() => measure()) : null;
-    if (el && ro) ro.observe(el);
     return () => {
       alive = false;
-      ro?.disconnect();
     };
-  }, [measure]);
+  }, [measure, block, card, selected]);
 
   // Undo the canvas shrink so controls stay a readable size.
   const counterScale = { transform: `scale(${1 / scale})` };
-  // Anchor the toolbar to whichever edge keeps it on screen.
-  const alignRight = block.x + block.w / 2 > GRID_COLUMNS / 2;
+  // Line the toolbar up with the block, but slide it left if it would run off the page.
+  const bar = useRef<HTMLDivElement>(null);
+  const [barLeft, setBarLeft] = useState(0);
+  const blockLeft = toPx(block).left;
+  useLayoutEffect(() => {
+    const width = (bar.current?.offsetWidth ?? 0) / scale;
+    setBarLeft(Math.max(-blockLeft, Math.min(0, CANVAS_WIDTH - blockLeft - width)));
+  }, [selected, dragging, blockLeft, scale]);
 
   return (
     <>
       <div
         ref={box}
         className={[
-          "hp-drag absolute inset-0 cursor-move overflow-hidden",
-          selected
-            ? "outline-2 outline-offset-2 outline-blue-600 outline"
-            : "group-hover:outline group-hover:outline-1 group-hover:outline-offset-2 group-hover:outline-blue-300",
+          "absolute inset-0 overflow-hidden",
+          dragging ? "" : "cursor-move",
+          (selected && !dragging) || resizing
+            ? "outline-2 outline-blue-600 outline"
+            : dragging
+              ? ""
+              : "group-hover:outline group-hover:outline-1 group-hover:outline-blue-400 group-focus-visible:outline-2 group-focus-visible:outline group-focus-visible:outline-blue-400",
         ].join(" ")}
       >
         {selected && block.type === "heading" ? (
@@ -254,7 +416,7 @@ function GridBlock({
               maxLength={200}
               onChange={(e) => onChange({ text: e.target.value })}
               aria-label="Heading text"
-              className="hp-nodrag w-full cursor-text bg-transparent font-heading text-xl font-bold leading-7 text-primary outline-none"
+              className="w-full cursor-text bg-transparent font-heading text-xl font-bold leading-7 text-primary outline-none"
             />
           </div>
         ) : selected && block.type === "text" ? (
@@ -264,7 +426,7 @@ function GridBlock({
             maxLength={5000}
             onChange={(e) => onChange({ text: e.target.value })}
             aria-label="Text"
-            className="hp-nodrag h-full w-full cursor-text resize-none bg-transparent py-3 font-body text-base leading-relaxed text-ink outline-none"
+            className="block h-full w-full cursor-text resize-none bg-transparent py-3 font-body text-base leading-relaxed text-ink outline-none"
           />
         ) : (
           <BlockContent block={block} cards={cards} editing />
@@ -272,11 +434,11 @@ function GridBlock({
       </div>
       <RuleLines rules={rules} />
 
-      {neededRows && (
+      {neededRows && !dragging && (
         <button
           type="button"
-          onClick={() => onChange({ h: neededRows })}
-          title="Some content is cut off in the builder. On the live site the row grows to fit, but sizing the block to fit keeps the layout predictable."
+          onClick={() => onGrow(neededRows)}
+          title="Some content is cut off here. On the live site the row grows to fit, but sizing the block to fit keeps the layout predictable."
           className="absolute bottom-1 left-1 z-10 origin-bottom-left rounded bg-amber-500 px-2 py-0.5 font-sans text-xs font-medium text-white shadow hover:bg-amber-600"
           style={counterScale}
         >
@@ -284,21 +446,13 @@ function GridBlock({
         </button>
       )}
 
-      {selected ? (
-        <div
-          className={`absolute bottom-full mb-2 ${alignRight ? "right-0 origin-bottom-right" : "left-0 origin-bottom-left"}`}
-          style={counterScale}
-        >
-          <ControlBar block={block} onChange={onChange} onRemove={onRemove} href={card?.href} />
-        </div>
-      ) : (
-        <span
-          className="hp-drag absolute left-1 top-1 z-10 hidden origin-top-left cursor-move rounded bg-neutral-900/80 px-1.5 py-0.5 font-sans text-xs text-white group-hover:block"
-          style={counterScale}
-          title="Drag to move"
-        >
-          ⠿ Move
-        </span>
+      {selected && !dragging && (
+        <>
+          <ResizeHandles scale={scale} />
+          <div ref={bar} className="absolute bottom-full z-20 mb-3 origin-bottom-left" style={{ ...counterScale, left: barLeft, width: "max-content", maxWidth: CANVAS_WIDTH * scale }}>
+            <ControlBar block={block} onChange={onChange} onRemove={onRemove} href={card?.href} />
+          </div>
+        </>
       )}
     </>
   );
@@ -326,7 +480,7 @@ const SHOW_KEYS: { key: keyof ArticleBlock["show"]; label: string }[] = [
 const seg = (active: boolean) =>
   `px-2 py-1 text-xs ${active ? "bg-neutral-900 text-white" : "bg-white text-neutral-700 hover:bg-neutral-100"}`;
 
-/** Floating toolbar for the selected block. Not inside the drag handle, so its buttons stay clickable. */
+/** Floating toolbar for the selected block. Only its ⠿ grip drags the block. */
 function ControlBar({
   block,
   onChange,
@@ -339,8 +493,8 @@ function ControlBar({
   href?: string;
 }) {
   return (
-    <div className="flex items-center gap-2 whitespace-nowrap rounded-md border border-neutral-300 bg-white px-1.5 py-1 font-sans text-neutral-800 shadow-lg">
-      <span className="hp-drag cursor-move rounded px-1.5 py-1 text-sm text-neutral-500 hover:bg-neutral-100" title="Drag to move">
+    <div data-nodrag className="flex cursor-default flex-wrap items-center gap-2 whitespace-nowrap rounded-md border border-neutral-300 bg-white px-1.5 py-1 font-sans text-neutral-800 shadow-lg">
+      <span data-grip className="cursor-move rounded px-1.5 py-1 text-sm text-neutral-500 hover:bg-neutral-100" title="Drag to move">
         ⠿
       </span>
 

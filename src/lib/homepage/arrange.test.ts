@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoArrange, compactBlocks, computeRules, frontPageOrder, layoutBottom, readingOrder } from "./arrange";
+import { autoArrange, computeRules, frontPageOrder, layoutBottom, readingOrder } from "./arrange";
 import { GRID_COLUMNS, type HomepageBlock } from "./types";
 
 const ids = () => {
@@ -102,11 +102,6 @@ describe("layout helpers", () => {
   it("readingOrder sorts top-to-bottom then left-to-right", () => {
     const order = readingOrder([text("c", 0, 5, 4, 1), text("b", 8, 0, 4, 1), text("a", 0, 0, 4, 1)]);
     expect(order.map((b) => b.id)).toEqual(["a", "b", "c"]);
-  });
-
-  it("compactBlocks floats blocks up into gaps", () => {
-    const out = compactBlocks([text("a", 0, 0, 12, 2), text("b", 0, 10, 6, 2)]);
-    expect(out.find((b) => b.id === "b")?.y).toBe(2);
   });
 
   it("computeRules draws column rules between neighbours only", () => {

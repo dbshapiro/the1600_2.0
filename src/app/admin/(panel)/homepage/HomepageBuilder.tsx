@@ -9,6 +9,7 @@ import {
   newHeading,
   newText,
 } from "@/lib/homepage/arrange";
+import { closeGaps, removeBlock } from "@/lib/homepage/grid";
 import type { CardArticle, CardMap, HomepageBlock, HomepageLayoutData } from "@/lib/homepage/types";
 import {
   createSnapshot,
@@ -71,6 +72,7 @@ export function HomepageBuilder({
   const currentJson = serialize(blocks);
   const dirty = currentJson !== savedJson;
   const canUndoClear = cleared?.empty === blocks;
+  const hasGaps = useMemo(() => closeGaps(blocks).some((b, i) => b !== blocks[i]), [blocks]);
   const layout = useMemo<HomepageLayoutData>(() => ({ blocks }), [blocks]);
   const onPage = useMemo(
     () => new Set(blocks.flatMap((b) => (b.type === "article" ? [b.articleId] : []))),
@@ -96,7 +98,7 @@ export function HomepageBuilder({
       if (e.key === "Escape") setSelectedId(null);
       if ((e.key === "Delete" || e.key === "Backspace") && selectedId) {
         e.preventDefault();
-        setBlocks((prev) => prev.filter((b) => b.id !== selectedId));
+        setBlocks((prev) => removeBlock(prev, selectedId));
         setSelectedId(null);
       }
     };
@@ -281,7 +283,7 @@ export function HomepageBuilder({
           <div>
             <h1 className="text-2xl font-semibold">Homepage</h1>
             <p className="text-sm text-neutral-500">
-              Drag cards by their body or ⠿ handle, resize from the edges. Click a card for its options.
+              Drag a block to move it. Click it to resize it or change its options. Everything snaps to the grid, and blocks in the way move down.
             </p>
           </div>
           <div className="flex items-center gap-3 text-sm">
@@ -318,6 +320,15 @@ export function HomepageBuilder({
             </button>
             <button type="button" className={btn} onClick={() => addBlocks([newText(layoutBottom(blocks))])}>
               + Text
+            </button>
+            <button
+              type="button"
+              className={btn}
+              disabled={!hasGaps}
+              title="Move everything up to fill empty space"
+              onClick={() => setBlocks((prev) => closeGaps(prev))}
+            >
+              Close gaps
             </button>
 
             <div className="ml-auto flex flex-wrap items-center gap-2">

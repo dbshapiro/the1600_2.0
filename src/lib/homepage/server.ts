@@ -1,7 +1,8 @@
 import "server-only";
 import { db } from "../db";
 import { articleInclude, type ArticleWithRelations } from "../queries";
-import { autoArrange, compactBlocks, frontPageOrder } from "./arrange";
+import { autoArrange, frontPageOrder } from "./arrange";
+import { closeGaps } from "./grid";
 import { sanitizeLayout } from "./schema";
 import type { CardArticle, CardMap, HomepageBlock, HomepageLayoutData } from "./types";
 import { articlePathFor } from "../urls";
@@ -42,13 +43,14 @@ export type ResolvedLayout = { blocks: HomepageBlock[]; cards: CardMap };
 
 /**
  * Prepare a stored layout for display: drop article blocks whose article is
- * missing or unpublished, then float everything up so no holes remain.
+ * missing or unpublished. If any were dropped, the rest floats up to fill the
+ * holes; otherwise blocks stay exactly where the manager put them.
  */
 export async function resolveLayout(json: unknown): Promise<ResolvedLayout> {
   const { blocks } = sanitizeLayout(json);
   const cards = await loadCards(articleIdsOf(blocks));
   const visible = blocks.filter((b) => b.type !== "article" || cards[b.articleId]);
-  return { blocks: compactBlocks(visible), cards };
+  return { blocks: visible.length < blocks.length ? closeGaps(visible) : visible, cards };
 }
 
 /** Published articles of an edition, newest first, as cards. */

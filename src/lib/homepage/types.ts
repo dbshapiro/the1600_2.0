@@ -1,7 +1,6 @@
 /**
  * Homepage layout JSON (stored in HomepageLayout.draft / .published and
- * HomepageSnapshot.layout). Positions use a 12-column grid compatible with
- * react-grid-layout: x/w in columns, y/h in row units (ROW_HEIGHT px each).
+ * HomepageSnapshot.layout). Positions use a 12-column grid: x/w in columns, y/h in row units (ROW_HEIGHT px each).
  *
  * This file is imported by both server and client code, so keep it free of
  * server-only imports.
@@ -12,7 +11,7 @@ export const ROW_HEIGHT = 40; // px per grid row unit
 /**
  * Gap between grid items in px: [horizontal, vertical]. Vertical is 0 because
  * stacked cards get their spacing from their own padding plus a thin rule,
- * like a printed front page. The builder (react-grid-layout `margin`) and the
+ * like a printed front page. The builder and the
  * public renderer (CSS grid `column-gap`/`row-gap`) both use these numbers, so
  * the two stay pixel-identical.
  */

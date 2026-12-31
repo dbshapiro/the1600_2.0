@@ -26,8 +26,7 @@ export function RuleLines({ rules }: { rules: BlockRules }) {
  * Public homepage renderer.
  *
  * Desktop (≥768px): a 12-column CSS grid. Each block is placed on explicit
- * grid lines from its x/y/w/h, the same coordinates react-grid-layout uses in
- * the builder. Rows are `minmax(ROW_HEIGHT, auto)`: exactly ROW_HEIGHT tall
+ * grid lines from its x/y/w/h, the same coordinates the builder uses. Rows are `minmax(ROW_HEIGHT, auto)`: exactly ROW_HEIGHT tall
  * (matching the builder) unless content needs more, in which case the row
  * grows instead of clipping text.
  *

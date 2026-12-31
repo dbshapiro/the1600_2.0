@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
   // node_modules, and its language data is found relative to its package
   // folder, so none of them may be bundled either.
   serverExternalPackages: ["mupdf", "tesseract.js", "tesseract.js-core", "@tesseract.js-data/eng"],
+  // Copied into every export zip, so hosts that only ship traced files need them too.
+  outputFileTracingIncludes: { "/api/admin/export": ["./scripts/rebuild_website.py", "./docs/ARCHIVE-FORMAT.md"] },
   experimental: {
     // Server actions default to a 1 MB request body; article saves with long
     // bodies can exceed that.

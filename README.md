@@ -5,6 +5,9 @@ The website and content-management system for *The 1600*, a student newspaper.
 - **Public site** (`/`): a newspaper-style front page, section menus with sub-sections, article pages, writer pages, and edition pages.
 - **Admin** (`/admin`): the site manager edits everything — articles (with custom fields), writers, categories, editions, the homepage layout (drag-and-drop grid with saved snapshots), colors, fonts and logo.
 - **Importing**: upload a full-edition PDF (or Word/PDF files of single articles). The text is scraped from the file, optionally organized into articles by an AI model — Google Gemini, Anthropic Claude, OpenAI, or a model running on your own server — and reviewed by the manager before anything is published. Possible missing text is flagged for review. A separate tool extracts the photos from a PDF at full resolution.
+- **Export & backup**: any article, edition, section or the whole site as PDF, RTF, plain text and JSON. Every zip can be turned back into a website, with or without this software.
+
+**Taking over this project? Read [docs/MAINTAINING.md](docs/MAINTAINING.md).**
 
 ---
 

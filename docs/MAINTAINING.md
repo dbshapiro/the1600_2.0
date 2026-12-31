@@ -23,9 +23,10 @@ See README.md. In short, two programs must be running:
 ## Getting data out and back in
 
 - **Out:** Admin → Export & backup. Also on each article, edition and section.
-- **Back into this software:** `npm run restore -- "backup.zip"`. Add `--check`
-  to see what it would do first. It never deletes or replaces anything.
-  With Docker:
+- **Back into this software:** Admin → Import → Backup. It shows what's inside
+  before adding anything, and never deletes or replaces anything.
+  For very large backups there's also a command, `npm run restore -- "backup.zip"`
+  (add `--check` to only look). With Docker:
 
   ```sh
   docker compose cp backup.zip app:/tmp/backup.zip

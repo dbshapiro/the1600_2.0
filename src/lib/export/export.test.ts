@@ -101,3 +101,24 @@ it("reads which way up a phone photo is", () => {
   expect(jpegOrientation(exif)).toBe(6);
   expect(jpegOrientation(Buffer.from("ffd8ffda", "hex"))).toBe(1);
 });
+
+describe("backup uploads", () => {
+  it("joins pieces in order and refuses gaps, repeats and made-up ids", async () => {
+    const { addPiece, discardUpload, startUpload, uploadPath } = await import("./upload");
+    const { readFile } = await import("fs/promises");
+    const id = await startUpload("My backup.ZIP");
+    await addPiece(id, 0, Buffer.from("abc"));
+    await addPiece(id, 3, Buffer.from("de"));
+    await expect(addPiece(id, 3, Buffer.from("de"))).rejects.toThrow(/start again/);
+    expect(await readFile(uploadPath(id)!, "utf8")).toBe("abcde");
+    await discardUpload(id);
+    await expect(addPiece(id, 5, Buffer.from("f"))).rejects.toThrow(/expired/);
+    expect(uploadPath("../../etc/passwd")).toBeNull();
+  });
+
+  it("cleans up after a file that isn't a backup", async () => {
+    const file = path.join(await mkdtemp(path.join(os.tmpdir(), "export-test-")), "x.zip");
+    await writeFile(file, "not a zip");
+    await expect(openArchive(file)).rejects.toThrow(/readable zip/);
+  });
+});

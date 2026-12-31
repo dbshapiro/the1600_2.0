@@ -1,29 +1,16 @@
+// The same thing as Admin → Import → Backup, for when a terminal is easier
+// (very large backups, or setting up a server).
 // Load a backup made in Admin → Export & backup into this site's database.
 //   npm run restore -- "path/to/backup.zip"
 //   npm run restore -- "path/to/backup.zip" --check    (look, but change nothing)
 // Also accepts an unzipped folder, or one article saved as .json.
 import "dotenv/config";
-import { mkdir, writeFile } from "fs/promises";
 import path from "path";
 import { createInterface } from "readline/promises";
-import { put } from "@vercel/blob";
 import { db } from "../src/lib/db";
-import { inside, openArchive, restoreArchive, type StoreUpload } from "../src/lib/export/restore";
-import { uploadDir } from "../src/lib/storage";
-
-/** Files keep their old names, so running a restore twice doesn't make second copies. */
-const store: StoreUpload = async (file, data) => {
-  const key = file.replace(/^uploads\//, "");
-  if (process.env.BLOB_READ_WRITE_TOKEN) {
-    return (await put(key, Buffer.from(data), { access: "public", allowOverwrite: true })).url;
-  }
-  const dest = inside(uploadDir(), key);
-  await mkdir(path.dirname(dest), { recursive: true });
-  await writeFile(dest, data, { flag: "wx" }).catch((e) => {
-    if (e.code !== "EEXIST") throw e; // already there: leave it alone
-  });
-  return "/uploads/" + key.split("/").map(encodeURIComponent).join("/");
-};
+import { describeCounts as describe } from "../src/lib/export/counts";
+import { closeArchive, openArchive, restoreArchive, type Archive } from "../src/lib/export/restore";
+import { storeRestoredFile as store } from "../src/lib/export/store";
 
 async function main() {
   const args = process.argv.slice(2);
@@ -37,6 +24,14 @@ async function main() {
 
   console.log("Reading the backup…");
   const archive = await openArchive(path.resolve(input));
+  try {
+    await load(archive, check, args.includes("--yes"));
+  } finally {
+    await closeArchive(archive);
+  }
+}
+
+async function load(archive: Archive, check: boolean, yes: boolean) {
   console.log(`Found: ${archive.label}, exported ${new Date(archive.exportedAt).toLocaleDateString()}`);
   if (archive.damaged.length) {
     console.log(`\nWARNING: ${archive.damaged.length} file(s) in this backup are damaged or were changed after it was made:`);
@@ -50,7 +45,7 @@ async function main() {
   console.log(`Into the database:  ${databaseName()}`);
   if (check) return console.log("\nThis was only a check. Nothing was changed.");
 
-  if (!args.includes("--yes")) {
+  if (!yes) {
     const rl = createInterface({ input: process.stdin, output: process.stdout });
     const answer = await rl.question("\nGo ahead? Type yes and press Enter: ");
     rl.close();
@@ -61,8 +56,6 @@ async function main() {
   for (const n of done.notes) console.log(`- ${n}`);
   console.log("If the site is running, restart it so every page shows the restored content.");
 }
-
-const describe = (counts: Record<string, number>) => Object.entries(counts).map(([k, n]) => `${n} ${k}`).join(", ") || "nothing";
 
 /** Host and database name only: the full address contains a password. */
 function databaseName() {

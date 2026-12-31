@@ -57,10 +57,7 @@ spreadsheets (csv).
 
 TO LOAD THIS BACK INTO THE 1600'S OWN SOFTWARE
 
-In the software's folder, with its database running:
-
-       npm run restore -- "path/to/this.zip"
-
+Sign in to the admin, open Import, and choose this zip under "Backup".
 It only adds what's missing. It never deletes or replaces anything.
 
 

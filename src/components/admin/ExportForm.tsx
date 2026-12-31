@@ -1,10 +1,11 @@
 "use client";
 import { useState } from "react";
-import { btnPrimary, card } from "./ui";
+import { ArticleSearch, type SearchableArticle } from "./ArticleSearch";
+import { btnPrimary, btnSecondary, card } from "./ui";
 
 type Count = { published: number; drafts: number };
 export type ExportOption = { id: string; label: string } & Count;
-type What = "all" | "edition" | "category" | "articles";
+type What = "all" | "edition" | "category" | "article" | "articles";
 
 const FORMATS = [
   { id: "pdf", label: "PDF", help: "to print or share" },
@@ -16,6 +17,7 @@ export function ExportForm({
   all,
   editions,
   categories,
+  articles,
   selected,
   start,
   importMb,
@@ -23,6 +25,7 @@ export function ExportForm({
   all: Count;
   editions: ExportOption[];
   categories: ExportOption[];
+  articles: SearchableArticle[];
   /** Articles ticked in the article list before coming here. */
   selected: ({ ids: string[] } & Count) | null;
   start: { edition?: string; category?: string };
@@ -31,6 +34,7 @@ export function ExportForm({
   const [what, setWhat] = useState<What>(selected ? "articles" : start.edition ? "edition" : start.category ? "category" : "all");
   const [edition, setEdition] = useState(start.edition ?? editions[0]?.id ?? "");
   const [category, setCategory] = useState(start.category ?? categories[0]?.id ?? "");
+  const [article, setArticle] = useState<SearchableArticle | null>(null);
   const [formats, setFormats] = useState(FORMATS.map((f) => f.id));
   const [drafts, setDrafts] = useState(true);
   const [imports, setImports] = useState(true);
@@ -71,59 +75,67 @@ export function ExportForm({
         <Choice checked={what === "category"} onSelect={() => change(setWhat)("category")} label="One section">
           <Select label="Section" options={categories} value={category} onChange={change(setCategory)} onFocus={() => change(setWhat)("category")} />
         </Choice>
+        <Choice checked={what === "article"} onSelect={() => change(setWhat)("article")} label="One article" />
+        {what === "article" && <ArticleSearch articles={articles} chosen={article} onChoose={setArticle} />}
       </Group>
 
-      <Group title="Save each article as">
-        {FORMATS.map((f) => (
-          <label key={f.id} className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={formats.includes(f.id)}
-              onChange={(e) => change(setFormats)(e.target.checked ? [...formats, f.id] : formats.filter((x) => x !== f.id))}
-            />
-            {f.label} <span className="text-neutral-500">{f.help}</span>
-          </label>
-        ))}
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked disabled />
-          JSON <span className="text-neutral-500">always included, because it&apos;s what a website gets rebuilt from</span>
-        </label>
-      </Group>
+      {what === "article" ? (
+        <ArticleDownloads article={article} />
+      ) : (
+        <>
+          <Group title="Save each article as">
+            {FORMATS.map((f) => (
+              <label key={f.id} className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={formats.includes(f.id)}
+                  onChange={(e) => change(setFormats)(e.target.checked ? [...formats, f.id] : formats.filter((x) => x !== f.id))}
+                />
+                {f.label} <span className="text-neutral-500">{f.help}</span>
+              </label>
+            ))}
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked disabled />
+              JSON <span className="text-neutral-500">always included, because it&apos;s what a website gets rebuilt from</span>
+            </label>
+          </Group>
 
-      {what !== "articles" && (count.drafts > 0 || (what === "all" && importMb > 0)) && (
-        <Group title="Also include">
-          {count.drafts > 0 && (
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={drafts} onChange={(e) => change(setDrafts)(e.target.checked)} />
-              {count.drafts} unpublished draft{count.drafts === 1 ? "" : "s"} <span className="text-neutral-500">marked “DRAFT” in the files</span>
-            </label>
+          {what !== "articles" && (count.drafts > 0 || (what === "all" && importMb > 0)) && (
+            <Group title="Also include">
+              {count.drafts > 0 && (
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={drafts} onChange={(e) => change(setDrafts)(e.target.checked)} />
+                  {count.drafts} unpublished draft{count.drafts === 1 ? "" : "s"} <span className="text-neutral-500">marked “DRAFT” in the files</span>
+                </label>
+              )}
+              {what === "all" && importMb > 0 && (
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={imports} onChange={(e) => change(setImports)(e.target.checked)} />
+                  Imports and their original PDF and Word files <span className="text-neutral-500">about {importMb} MB</span>
+                </label>
+              )}
+            </Group>
           )}
-          {what === "all" && importMb > 0 && (
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={imports} onChange={(e) => change(setImports)(e.target.checked)} />
-              Imports and their original PDF and Word files <span className="text-neutral-500">about {importMb} MB</span>
-            </label>
-          )}
-        </Group>
+
+          <div className="flex flex-wrap items-center gap-4 p-4">
+            {ready ? (
+              // A plain link: the browser shows its own download progress, and this page stays usable.
+              <a href={`/api/admin/export?${query}`} download onClick={() => setStarted(true)} className={btnPrimary}>
+                Download zip
+              </a>
+            ) : (
+              <button type="button" disabled className={btnPrimary}>
+                Download zip
+              </button>
+            )}
+            <p role="status" className="text-sm text-neutral-600">
+              {started
+                ? "Your download has started. Big exports can take a few minutes; keep this browser open until it finishes."
+                : `${total} article${total === 1 ? "" : "s"}${what === "all" ? ", plus writers, sections and design" : ""}`}
+            </p>
+          </div>
+        </>
       )}
-
-      <div className="flex flex-wrap items-center gap-4 p-4">
-        {ready ? (
-          // A plain link: the browser shows its own download progress, and this page stays usable.
-          <a href={`/api/admin/export?${query}`} download onClick={() => setStarted(true)} className={btnPrimary}>
-            Download zip
-          </a>
-        ) : (
-          <button type="button" disabled className={btnPrimary}>
-            Download zip
-          </button>
-        )}
-        <p role="status" className="text-sm text-neutral-600">
-          {started
-            ? "Your download has started. Big exports can take a few minutes; keep this browser open until it finishes."
-            : `${total} article${total === 1 ? "" : "s"}${what === "all" ? ", plus writers, sections and design" : ""}`}
-        </p>
-      </div>
     </div>
   );
 }
@@ -134,6 +146,30 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
       <h2 className="text-base font-medium">{title}</h2>
       {children}
     </div>
+  );
+}
+
+/** One article is one file, so each button downloads right away; no zip needed. */
+function ArticleDownloads({ article }: { article: SearchableArticle | null }) {
+  if (!article) return <p className="p-4 text-sm text-neutral-600">Choose an article to see its downloads.</p>;
+  const href = (format: string) => `/api/admin/export/article/${article.id}?format=${format}`;
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-4 p-4 text-sm">
+        <a href={href("json")} download className={btnPrimary}>
+          Download backup
+        </a>
+        <span className="text-neutral-600">A .json file with the text and photos. The Import page can put it back.</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 p-4 text-sm">
+        <span className="mr-2">Or a copy to read:</span>
+        {FORMATS.map((f) => (
+          <a key={f.id} href={href(f.id)} download title={f.help} className={btnSecondary}>
+            {f.label}
+          </a>
+        ))}
+      </div>
+    </>
   );
 }
 

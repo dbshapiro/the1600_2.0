@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { existsSync, statSync } from "fs";
 import { PageHeader, card } from "@/components/admin/ui";
 import { ExportForm, type ExportOption } from "@/components/admin/ExportForm";
@@ -13,7 +14,17 @@ type Search = { edition?: string; category?: string; articles?: string };
 export default async function ExportPage({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = await searchParams;
   const [articles, editions, categories, media, importFiles] = await Promise.all([
-    db.article.findMany({ select: { id: true, status: true, editionId: true, categories: { select: { categoryId: true } } } }),
+    db.article.findMany({ select: {
+        id: true,
+        title: true,
+        status: true,
+        editionId: true,
+        edition: { select: { label: true } },
+        writers: { select: { writer: { select: { name: true } } }, orderBy: { position: "asc" } },
+        categories: { select: { categoryId: true } },
+      },
+      orderBy: [{ edition: { sortOrder: "desc" } }, { title: "asc" }],
+    }),
     db.edition.findMany({ orderBy: [{ sortOrder: "desc" }, { createdAt: "desc" }] }),
     categoryOptions(),
     db.media.findMany({ select: { url: true } }),
@@ -56,6 +67,11 @@ export default async function ExportPage({ searchParams }: { searchParams: Promi
         all={count(articles)}
         editions={editionOpts}
         categories={categoryOpts}
+        articles={articles.map((a) => ({
+          id: a.id,
+          title: a.title,
+          detail: [a.edition?.label ?? "No edition", a.writers.map((w) => w.writer.name).join(", "), a.status === "DRAFT" && "Draft"].filter(Boolean).join(" · "),
+        }))}
         selected={selected.length ? { ids: selected.map((a) => a.id), ...count(selected) } : null}
         start={{ edition: sp.edition, category: sp.category }}
         importMb={Math.round(importBytes / 1024 / 1024)}
@@ -68,10 +84,12 @@ export default async function ExportPage({ searchParams }: { searchParams: Promi
             spreadsheets.
           </p>
           <p>
-            <b>To load it into this software</b> (for example after moving to a new server), run this in the software&apos;s folder. It adds what&apos;s missing and never deletes or
-            replaces anything:
+            <b>To load it into this software</b> (for example after moving to a new server), go to{" "}
+            <Link href="/admin/import" className="underline">
+              Import
+            </Link>{" "}
+            and choose the file under Backup. It adds what&apos;s missing and never deletes or replaces anything.
           </p>
-          <pre className="overflow-x-auto rounded bg-neutral-100 p-2 text-xs">npm run restore -- &quot;path/to/backup.zip&quot;</pre>
           <p>Admin logins, passwords and AI keys are never exported.</p>
         </div>
       </details>

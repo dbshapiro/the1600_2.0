@@ -1,6 +1,6 @@
 import { createHash } from "crypto";
 import { createWriteStream } from "fs";
-import { mkdir, mkdtemp, readFile, readdir, stat, writeFile } from "fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "fs/promises";
 import os from "os";
 import path from "path";
 import { pipeline } from "stream/promises";
@@ -19,18 +19,30 @@ import { ARCHIVE_FORMAT, ARTICLE_FORMAT, FORMAT_VERSION, without, type ArticleRe
 
 // ---------- Opening an archive ----------
 
-export type Archive = { dir: string; label: string; exportedAt: string; damaged: string[] };
+export type Archive = { temp: string | null; dir: string; label: string; exportedAt: string; damaged: string[] };
 
 /** Accepts a .zip, an unpacked folder, or a single-article .json. */
 export async function openArchive(input: string): Promise<Archive> {
   const info = await stat(input).catch(() => null);
   if (!info) throw new Error(`Can't find ${input}`);
-  let dir = input;
-  if (info.isFile()) {
-    dir = await mkdtemp(path.join(os.tmpdir(), "the1600-restore-"));
-    if (/\.json$/i.test(input)) await unpackArticleJson(input, dir);
-    else await unzip(input, dir);
+  if (!info.isFile()) return readArchive(input, null);
+  const temp = await mkdtemp(path.join(os.tmpdir(), "the1600-restore-"));
+  try {
+    if (/\.json$/i.test(input)) await unpackArticleJson(input, temp);
+    else await unzip(input, temp);
+    return await readArchive(temp, temp);
+  } catch (e) {
+    await rm(temp, { recursive: true, force: true });
+    throw e;
   }
+}
+
+/** Delete the unpacked copy. (An unzipped folder someone pointed us at is theirs, and stays.) */
+export async function closeArchive(a: Archive) {
+  if (a.temp) await rm(a.temp, { recursive: true, force: true });
+}
+
+async function readArchive(dir: string, temp: string | null): Promise<Archive> {
   // The zip holds one top-level folder; step into it.
   if (!(await exists(path.join(dir, "manifest.json")))) {
     const inner = (await readdir(dir, { withFileTypes: true })).filter((e) => e.isDirectory() && e.name !== "__MACOSX");
@@ -45,7 +57,7 @@ export async function openArchive(input: string): Promise<Archive> {
     const data = await readFile(inside(dir, f.path)).catch(() => null);
     if (!data || sha256(data) !== f.sha256) damaged.push(f.path);
   }
-  return { dir, label: manifest.scope?.label ?? "", exportedAt: manifest.exportedAt, damaged };
+  return { temp, dir, label: manifest.scope?.label ?? "", exportedAt: manifest.exportedAt, damaged };
 }
 
 type Manifest = { format: string; formatVersion: number; exportedAt: string; scope?: { label: string }; files?: { path: string; sha256: string }[] };
@@ -94,15 +106,15 @@ async function unzip(file: string, dir: string) {
         fail(err);
       }
     });
-    zip.on("end", done).on("error", fail);
+    zip.on("end", done).on("error", () => fail(new Error("That zip is damaged. If you have another copy, use that one.")));
     zip.readEntry();
   });
 }
 
 /** Lay a single-article file out as a normal archive folder, so the rest needs no special case. */
 async function unpackArticleJson(file: string, dir: string) {
-  const j = JSON.parse(await readFile(file, "utf8"));
-  if (j.format !== ARTICLE_FORMAT) throw new Error("This JSON file isn't an article exported from The 1600.");
+  const j = await readFile(file, "utf8").then(JSON.parse).catch(() => null);
+  if (j?.format !== ARTICLE_FORMAT) throw new Error("This JSON file isn't an article exported from The 1600.");
   checkVersion(j.formatVersion);
   const put = async (rel: string, data: string | Uint8Array) => {
     const dest = inside(dir, rel);
@@ -138,6 +150,11 @@ export async function restoreArchive(archive: Archive, db: PrismaClient, store: 
   // Files go first; old web addresses are then swapped for new ones everywhere.
   const moved = new Map<string, string>();
   for (const f of await readJson<{ url: string; file: string }[]>(dir, "data/files.json", [])) {
+    // Uploads are public, so a doctored backup mustn't be able to plant a web page among them.
+    if (/\.(html?|xhtml|svg|xml|m?js)$/i.test(f.file)) {
+      result.notes.push(`Left out, because it isn't a photo or document: ${f.file}`);
+      continue;
+    }
     const data = await readFile(inside(dir, f.file)).catch(() => null);
     if (!data) {
       result.notes.push(`Missing from the archive: ${f.file}`);
@@ -217,12 +234,12 @@ async function loadRows(tx: Prisma.TransactionClient, d: Data, ctx: { fresh: boo
   }
   const str = (v: unknown) => String(v ?? "");
 
-  const imageIds = await merge("photos", d.images,
+  const imageIds = await merge("photo", d.images,
     (r) => tx.media.findUnique({ where: { id: r.id } }),
     (r) => tx.media.create({ data: without(r, "file") as unknown as Prisma.MediaUncheckedCreateInput }));
   const image = (id: unknown) => (typeof id === "string" ? imageIds.get(id) ?? null : null);
 
-  const editionIds = await merge("editions", d.editions,
+  const editionIds = await merge("edition", d.editions,
     (r) => tx.edition.findFirst({ where: { OR: [{ id: r.id }, { slug: str(r.slug) }, { season: r.season as "FALL", year: Number(r.year) }] } }),
     (r) => tx.edition.create({ data: r as unknown as Prisma.EditionUncheckedCreateInput }));
 
@@ -240,10 +257,10 @@ async function loadRows(tx: Prisma.TransactionClient, d: Data, ctx: { fresh: boo
     // On a new site the match is one of the starter sections: make it look like the original.
     else if (fresh) await tx.category.update({ where: { id: found.id }, data: values as unknown as Prisma.CategoryUncheckedUpdateInput });
     categoryIds.set(r.id, found?.id ?? r.id);
-    tally("sections", !found);
+    tally("section", !found);
   }
 
-  const writerIds = await merge("writers", d.writers,
+  const writerIds = await merge("writer", d.writers,
     (r) => tx.writer.findFirst({ where: { OR: [{ id: r.id }, { slug: str(r.slug) }] } }),
     (r) => tx.writer.create({ data: { ...r, photoId: image(r.photoId) } as unknown as Prisma.WriterUncheckedCreateInput }));
 
@@ -251,13 +268,13 @@ async function loadRows(tx: Prisma.TransactionClient, d: Data, ctx: { fresh: boo
     const found = await tx.fieldDefinition.findUnique({ where: { key: str(r.key) } });
     if (!found) await tx.fieldDefinition.create({ data: { id, ...r } as unknown as Prisma.FieldDefinitionCreateInput });
     else if (fresh) await tx.fieldDefinition.update({ where: { key: str(r.key) }, data: r as Prisma.FieldDefinitionUpdateInput });
-    tally("article fields", !found);
+    tally("article field", !found);
   }
 
   const articleIds = new Map<string, string>();
   for (const a of d.articles) {
     const found = await tx.article.findUnique({ where: { id: a.id }, select: { id: true } });
-    tally("articles", !found);
+    tally("article", !found);
     articleIds.set(a.id, a.id);
     if (found) continue;
     const editionId = a.edition ? editionIds.get(a.edition.id) ?? null : null;
@@ -288,7 +305,7 @@ async function loadRows(tx: Prisma.TransactionClient, d: Data, ctx: { fresh: boo
   }
 
   if (d.imports) {
-    const newJobs = new Set((await merge("imports", d.imports.jobs,
+    const newJobs = new Set((await merge("import", d.imports.jobs,
       (r) => tx.importJob.findUnique({ where: { id: r.id } }),
       (r) => tx.importJob.create({ data: { ...r, editionId: r.editionId ? editionIds.get(str(r.editionId)) ?? null : null } as unknown as Prisma.ImportJobUncheckedCreateInput }))).values());
     for (const r of d.imports.files) {
@@ -308,11 +325,11 @@ async function loadRows(tx: Prisma.TransactionClient, d: Data, ctx: { fresh: boo
     // Skip a note whose article or import isn't here (for example, drafts were left out).
     if (articleId === undefined || (!articleId && !item && !d.imports)) continue;
     await tx.contentFlag.create({ data: { ...r, articleId, importItemId: item?.id ?? null } as unknown as Prisma.ContentFlagUncheckedCreateInput });
-    tally("review flags", true);
+    tally("review flag", true);
   }
 
   if (d.homepage) {
-    await merge("homepage snapshots", d.homepage.snapshots,
+    await merge("homepage snapshot", d.homepage.snapshots,
       (r) => tx.homepageSnapshot.findUnique({ where: { id: r.id } }),
       (r) => tx.homepageSnapshot.create({ data: r as unknown as Prisma.HomepageSnapshotCreateInput }));
   }
@@ -330,11 +347,11 @@ async function loadRows(tx: Prisma.TransactionClient, d: Data, ctx: { fresh: boo
         create: { ...layout, id: "home" } as unknown as Prisma.HomepageLayoutCreateInput,
       });
     }
-    notes.push("This was a new site, so it also took on the archive's name, colors, fonts, logo and front page.");
+    notes.push("This site is new, so it also takes on the backup's name, colors, fonts, logo and front page.");
     const extra = await tx.category.findMany({ where: { id: { notIn: [...categoryIds.values()] } }, select: { name: true } });
     if (extra.length) notes.push(`These starter sections weren't in the archive. Delete them in Admin → Categories if you don't want them: ${extra.map((c) => c.name).join(", ")}.`);
   } else if (d.homepage) {
-    notes.push("This site already has content, so its own design and front page were kept.");
+    notes.push("This site already has content, so it keeps its own design and front page.");
   }
 }
 

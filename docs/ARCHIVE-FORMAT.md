@@ -11,7 +11,7 @@ program is needed to read any of it.
 | You want to… | Use |
 |---|---|
 | Get a website and a database out of it, with no CMS | `python3 rebuild_website.py` (included in the zip; needs only Python 3) |
-| Load it back into The 1600 CMS | `npm run restore -- archive.zip` (in the CMS's source code) |
+| Load it back into The 1600 CMS | Admin → Import → Backup, or `npm run restore -- archive.zip` in a terminal |
 
 ## Folder layout
 

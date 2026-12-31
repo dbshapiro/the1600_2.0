@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { aiStatusForImport } from "@/lib/ai";
+import { BackupImport } from "./BackupImport";
 import { ImportForms } from "./ImportForms";
 import { TOOL_ONLY_JOB_MARKER } from "@/lib/pdf-images/types";
 
@@ -40,9 +41,9 @@ export default async function ImportPage() {
   return (
     <div className="space-y-8 max-w-5xl">
       <div>
-        <h1 className="text-2xl font-semibold">Import articles</h1>
+        <h1 className="text-2xl font-semibold">Import</h1>
         <p className="text-sm text-neutral-600 mt-1">
-          Upload a whole edition or individual articles. Everything is parsed into drafts you can review before anything is created.
+          Upload a whole edition or individual articles. Everything is parsed into drafts you can review before anything is created. You can also put back a backup.
         </p>
         <p className={`text-xs mt-2 ${aiStatus.active ? "text-neutral-500" : "text-amber-800"}`}>
           {aiStatus.text}{" "}
@@ -53,6 +54,7 @@ export default async function ImportPage() {
       </div>
 
       <ImportForms editions={editions} categories={categories} blobUpload={Boolean(process.env.BLOB_READ_WRITE_TOKEN)} />
+      <BackupImport />
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Past imports</h2>

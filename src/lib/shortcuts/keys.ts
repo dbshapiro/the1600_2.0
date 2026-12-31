@@ -61,3 +61,9 @@ export function readCustom(saved: unknown): CustomKeys {
   const all = saved as Record<string, unknown>;
   return Object.fromEntries(SHORTCUTS.flatMap(({ id }) => (typeof all[id] === "string" && !keysProblem(all[id]) ? [[id, all[id]]] : [])));
 }
+
+/** The other shortcut already using these keys on the same page, if there is one. */
+export function clashWith(id: ShortcutId, keys: string, current: Record<ShortcutId, string>) {
+  const group = SHORTCUTS.find((s) => s.id === id)!.group;
+  return keys ? SHORTCUTS.find((s) => s.id !== id && s.group === group && current[s.id] === keys) : undefined;
+}

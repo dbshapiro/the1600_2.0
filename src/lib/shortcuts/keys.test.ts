@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { keysOf, keysProblem, readCustom, showKeys, withCustom } from "./keys";
+import { clashWith, keysOf, keysProblem, readCustom, showKeys, withCustom } from "./keys";
 import { SHORTCUTS } from "./list";
 
 const press = (key: string, code: string, held: object = {}) => ({ key, code, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...held });
@@ -43,4 +43,10 @@ it("starts with keys that are allowed, with no two the same in one group", () =>
   const used = SHORTCUTS.filter((s) => s.keys).map((s) => `${s.group} ${s.keys}`);
   expect(new Set(used).size).toBe(used.length);
   expect(new Set(SHORTCUTS.map((s) => s.id)).size).toBe(SHORTCUTS.length);
+});
+
+it("finds the other shortcut using the same keys, but never itself", () => {
+  const all = withCustom({});
+  expect(clashWith("homepage.save", "mod+s", all)).toBeUndefined();
+  expect(clashWith("homepage.save", "", all)).toBeUndefined();
 });

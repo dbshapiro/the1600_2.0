@@ -11,6 +11,9 @@ export function ShortcutsProvider({ custom, children }: { custom: CustomKeys; ch
   return <Keys value={keys}>{children}</Keys>;
 }
 
+/** The keys as saved, like "mod+s". For showing them to people, use useKeysFor. */
+export const useAllKeys = () => useContext(Keys);
+
 const never = () => () => {};
 /** The server can't tell, so it assumes a Mac; other computers correct it as the page loads. */
 export function useIsMac() {

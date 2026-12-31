@@ -18,6 +18,8 @@ model User {
   email        String   @unique
   name         String
   passwordHash String
+  // Keyboard shortcuts this person changed: { "homepage.save": "mod+e" }. See src/lib/shortcuts.
+  shortcuts    Json     @default("{}")
   createdAt    DateTime @default(now())
 }
 

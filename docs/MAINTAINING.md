@@ -56,6 +56,7 @@ admin. A folder under `src/app` is a web address, and its `page.tsx` is the page
 | PDF and Word importing | `src/lib/import/` |
 | AI providers | `src/lib/ai/` |
 | Homepage grid | `src/lib/homepage/`, `src/components/homepage/` |
+| Keyboard shortcuts | `src/lib/shortcuts/list.ts` (add one there), `src/components/admin/Shortcuts.tsx` |
 | Fonts | `src/lib/fonts/`, `public/fonts/`, `scripts/update-fonts.ts` |
 | Export, backup, restore | `src/lib/export/`, `scripts/` |
 

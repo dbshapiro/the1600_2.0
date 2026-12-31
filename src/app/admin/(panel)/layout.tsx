@@ -2,6 +2,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireAdmin, logout } from "@/lib/auth";
 import { AdminNav } from "@/components/admin/AdminNav";
+import { ShortcutsProvider } from "@/components/admin/Shortcuts";
+import { db } from "@/lib/db";
+import { readCustom } from "@/lib/shortcuts/keys";
 
 export const metadata = { title: "Admin" };
 
@@ -13,6 +16,7 @@ async function logoutAction() {
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const session = await requireAdmin();
+  const user = await db.user.findUnique({ where: { id: session.userId }, select: { shortcuts: true } });
   return (
     <div className="min-h-screen bg-neutral-50 text-neutral-900 font-sans md:flex">
       <aside className="md:w-56 md:min-h-screen border-b md:border-b-0 md:border-r bg-white">
@@ -28,7 +32,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </form>
         </div>
       </aside>
-      <main className="flex-1 min-w-0 p-4 md:p-8">{children}</main>
+      <main className="flex-1 min-w-0 p-4 md:p-8">
+        <ShortcutsProvider custom={readCustom(user?.shortcuts)}>{children}</ShortcutsProvider>
+      </main>
     </div>
   );
 }

@@ -2,6 +2,7 @@
 import { useEffect, useState, useTransition, type CSSProperties } from "react";
 import { ImageUpload, type UploadedMedia } from "@/components/admin/ImageUpload";
 import { AddFont } from "./AddFont";
+import { SaveTheme } from "./SaveTheme";
 import { ThemesSection } from "./ThemesSection";
 import { resetTheme, saveAppearance } from "./actions";
 import {
@@ -12,6 +13,7 @@ import {
   type SavedTheme,
   type ThemeValues,
 } from "./theme";
+import { useThemeBox } from "./theme-box";
 
 const input = "w-full rounded border border-neutral-300 bg-white px-2 py-1.5 text-sm";
 const btn = "rounded border border-neutral-300 bg-white px-3 py-1.5 text-sm hover:bg-neutral-50 disabled:opacity-50";
@@ -36,6 +38,7 @@ export function AppearanceEditor({
   const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [pending, start] = useTransition();
+  const themeBox = useThemeBox(); // shared by Themes and the "Save as new theme…" button in Colors
   const dirty = JSON.stringify(values) !== JSON.stringify(saved);
 
   const set = <K extends keyof AppearanceValues>(key: K, v: AppearanceValues[K]) =>
@@ -165,6 +168,7 @@ export function AppearanceEditor({
           </section>
 
           <ThemesSection
+            box={themeBox}
             themes={themes}
             values={values}
             clickedId={clickedTheme}
@@ -198,6 +202,7 @@ export function AppearanceEditor({
                 <ColorField key={f.key} label={f.label} help={f.help} value={values[f.key]} onChange={(v) => set(f.key, v)} />
               ))}
             </div>
+            <SaveTheme box={themeBox} values={values} onPick={setClickedTheme} />
           </section>
 
           <section className="space-y-3 rounded-lg border bg-white p-4">

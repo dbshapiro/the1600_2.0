@@ -47,6 +47,8 @@ export function useShortcuts(handlers: Partial<Record<ShortcutId, (() => unknown
       const pressed = keysOf(e, isMac);
       const id = pressed && (Object.keys(latest.current) as ShortcutId[]).find((i) => keys[i] === pressed);
       if (!id) return;
+      // On many European Windows keyboards, AltGr types characters like @ and }, and looks like Ctrl+Alt.
+      if (!isMac && e.getModifierState("AltGraph")) return;
       e.preventDefault();
       const run = latest.current[id];
       if (run && !e.repeat) run(); // `repeat`: the keys are being held down

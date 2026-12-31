@@ -25,7 +25,8 @@ export function keysOf(e: KeyPress, isMac: boolean): string | null {
   return key ? `mod+${e.shiftKey ? "shift+" : ""}${e.altKey ? "alt+" : ""}${key}` : null;
 }
 
-const SYMBOLS: Record<string, string> = { enter: "↩", backspace: "⌫", delete: "⌦", up: "↑", down: "↓", left: "←", right: "→" };
+// "↵" and not "↩", which many computers draw as a blue emoji.
+const SYMBOLS: Record<string, string> = { enter: "↵", backspace: "⌫", delete: "⌦", up: "↑", down: "↓", left: "←", right: "→" };
 
 /** For people to read: "⇧⌘S" on a Mac, "Ctrl+Shift+S" elsewhere. */
 export function showKeys(keys: string, isMac: boolean): string {
@@ -38,15 +39,28 @@ export function showKeys(keys: string, isMac: boolean): string {
   return isMac ? `${alt ? "⌥" : ""}${shift ? "⇧" : ""}⌘${key}` : `Ctrl+${alt ? "Alt+" : ""}${shift ? "Shift+" : ""}${key}`;
 }
 
-const BROWSER = ["mod+n", "mod+shift+n", "mod+t", "mod+shift+t", "mod+w", "mod+shift+w", "mod+q", "mod+shift+q", "mod+r", "mod+shift+r", "mod+l", "mod+h", "mod+m"];
-const EDITING = ["mod+a", "mod+c", "mod+v", "mod+shift+v", "mod+x", "mod+z", "mod+shift+z", "mod+y"];
+// Some of these never reach a web page at all. The rest would, but people would miss them.
+const BROWSER = [
+  // Windows, tabs, reloading, the address bar, hiding and quitting
+  "mod+n", "mod+shift+n", "mod+shift+p", "mod+t", "mod+shift+t", "mod+w", "mod+shift+w", "mod+alt+w", "mod+q", "mod+shift+q", "mod+shift+alt+q",
+  "mod+r", "mod+shift+r", "mod+l", "mod+h", "mod+alt+h", "mod+m", "mod+alt+m", "mod+`", "mod+shift+`", "mod+,",
+  // Switching tabs, back and forward
+  "mod+1", "mod+2", "mod+3", "mod+4", "mod+5", "mod+6", "mod+7", "mod+8", "mod+9", "mod+[", "mod+]", "mod+shift+[", "mod+shift+]",
+  // Zooming the page (and, with Option, the whole screen) and finding text on it
+  "mod+0", "mod+-", "mod+=", "mod+shift+-", "mod+shift+=", "mod+alt+8", "mod+alt+-", "mod+alt+=", "mod+f", "mod+g", "mod+shift+g",
+  // Mac screenshots, and showing or hiding the Dock
+  "mod+shift+3", "mod+shift+4", "mod+shift+5", "mod+shift+6", "mod+alt+d",
+];
+const EDITING = ["mod+a", "mod+c", "mod+v", "mod+shift+v", "mod+shift+alt+v", "mod+x", "mod+z", "mod+shift+z", "mod+y"];
+// Moving or deleting by word or line. Browsers and Windows use the ones with Option (Alt).
+const MOVING = /\+(up|down|left|right|backspace|delete)$/;
 
 /** Why these keys can't be used, or null if they can. */
 export function keysProblem(keys: string): string | null {
   if (keys === "") return null;
   if (!VALID.test(keys)) return "Use ⌘ (Ctrl on Windows) plus another key.";
   if (BROWSER.includes(keys)) return "Your browser or computer already uses this one.";
-  if (EDITING.includes(keys)) return "This one is for editing text, like copy, paste and undo.";
+  if (EDITING.includes(keys) || MOVING.test(keys)) return "This one is for editing text, like copy, undo or moving by word.";
   return null;
 }
 

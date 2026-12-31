@@ -10,7 +10,8 @@ import {
   newText,
 } from "@/lib/homepage/arrange";
 import { closeGaps, removeBlock } from "@/lib/homepage/grid";
-import { MenuBar, type Menu } from "@/components/admin/MenuBar";
+import { MenuBar } from "@/components/admin/MenuBar";
+import { itemHandlers, type Menu, type MenuItem } from "@/components/admin/menu-items";
 import { useKeysFor, useShortcuts } from "@/components/admin/Shortcuts";
 import type { CardArticle, CardMap, HomepageBlock, HomepageLayoutData } from "@/lib/homepage/types";
 import {
@@ -70,6 +71,7 @@ export function HomepageBuilder({
   const [cleared, setCleared] = useState<{ removed: HomepageBlock[]; empty: HomepageBlock[] } | null>(null);
   const keysFor = useKeysFor();
   const scrollTo = useRef<string | null>(null);
+  const toolbar = useRef<HTMLDivElement>(null);
   const panelBox = useRef<HTMLDivElement>(null);
 
   const currentJson = serialize(blocks);
@@ -96,6 +98,7 @@ export function HomepageBuilder({
   // Delete removes the selected block; Escape deselects. Ignored while typing.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;
       if (e.key === "Escape") setSelectedId(null);
@@ -109,12 +112,17 @@ export function HomepageBuilder({
     return () => window.removeEventListener("keydown", onKey);
   }, [selectedId]);
 
-  useShortcuts({ "homepage.save": dirty && !busy && save });
-
   // Move the keyboard into a box when it opens, unless one of its fields already took it.
   useEffect(() => {
     if (panel && !panelBox.current?.contains(document.activeElement)) panelBox.current?.focus();
   }, [panel]);
+
+  function openPanel(next: Exclude<Panel, null>) {
+    setPanel(next);
+    // Already open, so the effect above won't run: bring the keyboard back to it.
+    const box = panelBox.current;
+    if (next === panel && box && !box.contains(document.activeElement)) (box.querySelector<HTMLElement>("input, select") ?? box).focus();
+  }
 
   // After adding a block, scroll it into view.
   useEffect(() => {
@@ -303,45 +311,51 @@ export function HomepageBuilder({
   const isLive = liveJson !== null && liveJson === currentJson;
 
   const nothing = blocks.length === 0;
+  // Each item's `id` gives it its keyboard shortcut (see src/lib/shortcuts/list.ts).
   const menus: Menu[] = [
     {
       label: "File",
       items: [
-        { label: "Save draft", shortcut: keysFor("homepage.save"), disabled: !dirty || !!busy, onSelect: save },
-        { label: "Preview ↗", disabled: !!busy, onSelect: preview },
+        { id: "homepage.save", label: "Save draft", disabled: !dirty || !!busy, onSelect: save },
+        { id: "homepage.preview", label: "Preview ↗", disabled: !!busy, onSelect: preview },
         "separator",
-        { label: "Save snapshot…", disabled: !!busy, onSelect: () => setPanel("snapshot") },
-        { label: `Manage snapshots (${snapshots.length})…`, onSelect: () => setPanel("snapshots") },
+        { id: "homepage.saveSnapshot", label: "Save snapshot…", disabled: !!busy, onSelect: () => openPanel("snapshot") },
+        { id: "homepage.manageSnapshots", label: `Manage snapshots (${snapshots.length})…`, onSelect: () => openPanel("snapshots") },
         "separator",
-        { label: "Export as PDF", disabled: nothing || !!busy, onSelect: () => exportAs("pdf") },
-        { label: "Export as PNG", disabled: nothing || !!busy, onSelect: () => exportAs("png") },
-        { label: "Export as JPG", disabled: nothing || !!busy, onSelect: () => exportAs("jpg") },
+        { id: "homepage.exportPdf", label: "Export as PDF", disabled: nothing || !!busy, onSelect: () => exportAs("pdf") },
+        { id: "homepage.exportPng", label: "Export as PNG", disabled: nothing || !!busy, onSelect: () => exportAs("png") },
+        { id: "homepage.exportJpg", label: "Export as JPG", disabled: nothing || !!busy, onSelect: () => exportAs("jpg") },
         "separator",
-        { label: "Discard changes…", disabled: !dirty || !!busy, onSelect: () => setPanel("discard") },
-        { label: "Clear homepage…", disabled: nothing || !!busy, onSelect: () => setPanel("clear") },
+        { id: "homepage.discard", label: "Discard changes…", disabled: !dirty || !!busy, onSelect: () => openPanel("discard") },
+        { id: "homepage.clear", label: "Clear homepage…", disabled: nothing || !!busy, onSelect: () => openPanel("clear") },
       ],
     },
     {
       label: "Articles",
       items: [
-        { label: "Add article…", onSelect: () => setPanel("article") },
-        { label: "Add all articles from edition…", onSelect: () => setPanel("edition") },
+        { id: "homepage.addArticle", label: "Add article…", onSelect: () => openPanel("article") },
+        { id: "homepage.addEdition", label: "Add all articles from edition…", onSelect: () => openPanel("edition") },
       ],
     },
     {
       label: "Cosmetic",
       items: [
-        { label: "Add section heading", onSelect: () => addBlocks([newHeading(layoutBottom(blocks))]) },
-        { label: "Add divider", onSelect: () => addBlocks([newDivider(layoutBottom(blocks))]) },
-        { label: "Add text", onSelect: () => addBlocks([newText(layoutBottom(blocks))]) },
+        { id: "homepage.addHeading", label: "Add section heading", onSelect: () => addBlocks([newHeading(layoutBottom(blocks))]) },
+        { id: "homepage.addDivider", label: "Add divider", onSelect: () => addBlocks([newDivider(layoutBottom(blocks))]) },
+        { id: "homepage.addText", label: "Add text", onSelect: () => addBlocks([newText(layoutBottom(blocks))]) },
         "separator",
-        { label: "Close gaps", disabled: !hasGaps, onSelect: () => setBlocks((prev) => closeGaps(prev)) },
+        { id: "homepage.closeGaps", label: "Close gaps", disabled: !hasGaps, onSelect: () => setBlocks((prev) => closeGaps(prev)) },
         "separator",
         // In a new tab, so unsaved changes here aren't lost.
-        { label: "Theme editor ↗", href: "/admin/appearance" },
+        { id: "homepage.theme", label: "Theme editor ↗", href: "/admin/appearance" },
       ],
     },
   ];
+  const publishItem: MenuItem = { id: "homepage.publish", label: "Publish", disabled: !!busy, onSelect: () => openPanel("publish") };
+  const publishKeys = keysFor("homepage.publish");
+  // In a narrow window the editor is hidden, so its keys shouldn't change a page nobody can see.
+  const isShown = () => !!toolbar.current?.offsetParent;
+  useShortcuts(itemHandlers([...menus.flatMap((m) => m.items), publishItem], isShown));
 
   return (
     <>
@@ -376,10 +390,16 @@ export function HomepageBuilder({
         </div>
 
         {/* Sticky so the menus stay reachable while scrolling a long page. */}
-        <div className="sticky top-0 z-40 rounded-lg border bg-white/95 p-1.5 shadow-sm backdrop-blur">
+        <div ref={toolbar} className="sticky top-0 z-40 rounded-lg border bg-white/95 p-1.5 shadow-sm backdrop-blur">
           <div className="flex items-center justify-between">
             <MenuBar label="Homepage menu" menus={menus} />
-            <button type="button" className={primary} disabled={!!busy} onClick={() => setPanel(panel === "publish" ? null : "publish")}>
+            <button
+              type="button"
+              className={primary}
+              title={publishKeys || undefined}
+              disabled={!!busy}
+              onClick={() => (panel === "publish" ? setPanel(null) : openPanel("publish"))}
+            >
               {busy === "publish" ? "Publishing…" : "Publish"}
             </button>
           </div>
@@ -390,7 +410,7 @@ export function HomepageBuilder({
               tabIndex={-1}
               className={`relative mt-2 max-h-[70vh] overflow-y-auto rounded-md border border-neutral-200 bg-neutral-50 p-3 pr-10 outline-none ${panel === "snapshots" ? "max-w-3xl" : "max-w-xl"}`}
               onKeyDown={(e) => {
-                if (e.metaKey || e.ctrlKey) return; // let ⌘S through
+                if (e.metaKey || e.ctrlKey) return; // let shortcuts through
                 e.stopPropagation(); // Delete and the arrows would change the selected block
                 if (e.key === "Escape") setPanel(null);
               }}

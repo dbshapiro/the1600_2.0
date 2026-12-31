@@ -75,7 +75,7 @@ export function EditionPanel({
         )}
         {mode === "replace" && hasBlocks && (
           <p className="ml-6 text-xs text-amber-700">
-            Removes everything currently on the canvas. Use “Discard changes” to undo before saving.
+            Removes everything currently on the canvas. To undo it before saving, use File → Discard changes.
           </p>
         )}
       </fieldset>

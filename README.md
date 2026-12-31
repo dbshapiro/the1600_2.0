@@ -36,7 +36,7 @@ The site starts empty.
 2. Wait for processing, then review the articles. Yellow **⚑ flags** mark places where text may be missing.
 3. Click **Create drafts**, then **Publish all**.
 4. **PDF images →** pulls the photos out of the PDF; select one and **Send to article → Use as main photo**.
-5. **Admin → Homepage → Add all articles from edition → Winter 2025**, then **Publish**. Visit http://localhost:3000.
+5. **Admin → Homepage → Articles → Add all articles from edition… → Winter 2025**, then **Publish**. Visit http://localhost:3000.
 
 ### AI for imports (optional)
 

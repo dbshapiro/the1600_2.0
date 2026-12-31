@@ -10,6 +10,8 @@ import {
   newText,
 } from "@/lib/homepage/arrange";
 import { closeGaps, removeBlock } from "@/lib/homepage/grid";
+import { MenuBar, type Menu } from "@/components/admin/MenuBar";
+import { useKeysFor, useShortcuts } from "@/components/admin/Shortcuts";
 import type { CardArticle, CardMap, HomepageBlock, HomepageLayoutData } from "@/lib/homepage/types";
 import {
   createSnapshot,
@@ -22,10 +24,11 @@ import {
 } from "./actions";
 import { ArticlePickerPanel, EditionPanel, SnapshotNamePanel, type EditionOption } from "./AddPanels";
 import { BuilderCanvas } from "./BuilderCanvas";
+import type { ExportFormat } from "./export-image";
 import { SnapshotsPanel } from "./SnapshotsPanel";
 import type { SnapshotSummary } from "./snapshots";
 
-type Panel = "edition" | "article" | "snapshot" | "clear" | "publish" | null;
+type Panel = "edition" | "article" | "snapshot" | "snapshots" | "clear" | "discard" | "publish" | null;
 type Status = { kind: "ok" | "error"; text: string } | null;
 
 const serialize = (blocks: HomepageBlock[]) => JSON.stringify({ blocks });
@@ -59,14 +62,15 @@ export function HomepageBuilder({
   const [snapshots, setSnapshots] = useState(initialSnapshots);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
-  const [showSnapshots, setShowSnapshots] = useState(false);
   const [status, setStatus] = useState<Status>(null);
   const [busy, setBusy] = useState<string | null>(null);
   // Set by "Clear homepage" so it can be undone. `empty` is the exact array the
   // clear put on the canvas: any later change (add, load, restore, discard)
   // swaps in a different array, which withdraws the Undo without extra tracking.
   const [cleared, setCleared] = useState<{ removed: HomepageBlock[]; empty: HomepageBlock[] } | null>(null);
+  const keysFor = useKeysFor();
   const scrollTo = useRef<string | null>(null);
+  const panelBox = useRef<HTMLDivElement>(null);
 
   const currentJson = serialize(blocks);
   const dirty = currentJson !== savedJson;
@@ -104,6 +108,13 @@ export function HomepageBuilder({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [selectedId]);
+
+  useShortcuts({ "homepage.save": dirty && !busy && save });
+
+  // Move the keyboard into a box when it opens, unless one of its fields already took it.
+  useEffect(() => {
+    if (panel && !panelBox.current?.contains(document.activeElement)) panelBox.current?.focus();
+  }, [panel]);
 
   // After adding a block, scroll it into view.
   useEffect(() => {
@@ -226,6 +237,7 @@ export function HomepageBuilder({
 
   async function discard() {
     const r = await run("discard", () => loadDraft());
+    setPanel(null);
     if (!r) return;
     mergeCards(r.cards);
     setBlocks(r.layout.blocks);
@@ -239,8 +251,7 @@ export function HomepageBuilder({
     if (!r) return "Could not save the snapshot";
     if (!r.ok) return r.error;
     setSnapshots(r.snapshots);
-    setPanel(null);
-    setShowSnapshots(true);
+    setPanel("snapshots");
     setStatus({ kind: "ok", text: `Snapshot “${name.trim()}” saved.` });
     return null;
   }
@@ -253,6 +264,7 @@ export function HomepageBuilder({
     setBlocks(r.layout.blocks);
     setSavedJson(serialize(r.layout.blocks));
     setSelectedId(null);
+    setPanel(null);
     setStatus({ kind: "ok", text: "Snapshot restored to the draft. Publish to make it live." });
   }
 
@@ -268,6 +280,18 @@ export function HomepageBuilder({
     else if (r) setStatus({ kind: "error", text: r.error });
   }
 
+  /** Saves the page as it is on the canvas now, whether or not it's saved or published. */
+  async function exportAs(format: ExportFormat) {
+    const r = await run("export", async () => {
+      // Loaded only when used, so the editor itself opens faster.
+      const { exportHomepage } = await import("./export-image");
+      return exportHomepage(format, blocks, cards);
+    });
+    if (!r) return;
+    const missing = r.missingPhotos === 1 ? " 1 photo couldn’t be loaded and is blank." : ` ${r.missingPhotos} photos couldn’t be loaded and are blank.`;
+    setStatus({ kind: "ok", text: `Homepage exported as ${format.toUpperCase()}. Check your downloads.${r.missingPhotos ? missing : ""}` });
+  }
+
   const latestEdition = editions[0]?.label;
   const defaultSnapshotName = `${latestEdition ? `${latestEdition} front page` : "Front page"} — ${new Date().toLocaleDateString(
     undefined,
@@ -277,6 +301,47 @@ export function HomepageBuilder({
   // public page falls back to an automatic layout (see getPublicHomepage).
   const hasLiveStory = [...onPage].some((id) => cards[id]);
   const isLive = liveJson !== null && liveJson === currentJson;
+
+  const nothing = blocks.length === 0;
+  const menus: Menu[] = [
+    {
+      label: "File",
+      items: [
+        { label: "Save draft", shortcut: keysFor("homepage.save"), disabled: !dirty || !!busy, onSelect: save },
+        { label: "Preview ↗", disabled: !!busy, onSelect: preview },
+        "separator",
+        { label: "Save snapshot…", disabled: !!busy, onSelect: () => setPanel("snapshot") },
+        { label: `Manage snapshots (${snapshots.length})…`, onSelect: () => setPanel("snapshots") },
+        "separator",
+        { label: "Export as PDF", disabled: nothing || !!busy, onSelect: () => exportAs("pdf") },
+        { label: "Export as PNG", disabled: nothing || !!busy, onSelect: () => exportAs("png") },
+        { label: "Export as JPG", disabled: nothing || !!busy, onSelect: () => exportAs("jpg") },
+        "separator",
+        { label: "Discard changes…", disabled: !dirty || !!busy, onSelect: () => setPanel("discard") },
+        { label: "Clear homepage…", disabled: nothing || !!busy, onSelect: () => setPanel("clear") },
+      ],
+    },
+    {
+      label: "Articles",
+      items: [
+        { label: "Add article…", onSelect: () => setPanel("article") },
+        { label: "Add all articles from edition…", onSelect: () => setPanel("edition") },
+      ],
+    },
+    {
+      label: "Cosmetic",
+      items: [
+        { label: "Add section heading", onSelect: () => addBlocks([newHeading(layoutBottom(blocks))]) },
+        { label: "Add divider", onSelect: () => addBlocks([newDivider(layoutBottom(blocks))]) },
+        { label: "Add text", onSelect: () => addBlocks([newText(layoutBottom(blocks))]) },
+        "separator",
+        { label: "Close gaps", disabled: !hasGaps, onSelect: () => setBlocks((prev) => closeGaps(prev)) },
+        "separator",
+        // In a new tab, so unsaved changes here aren't lost.
+        { label: "Theme editor ↗", href: "/admin/appearance" },
+      ],
+    },
+  ];
 
   return (
     <>
@@ -310,76 +375,34 @@ export function HomepageBuilder({
           </div>
         </div>
 
-        {/* Toolbar — sticky so it stays reachable while scrolling a long page. */}
-        <div className="sticky top-0 z-40 rounded-lg border bg-white/95 p-2 shadow-sm backdrop-blur">
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className={btn} onClick={() => setPanel(panel === "edition" ? null : "edition")}>
-              Add all articles from edition ▾
+        {/* Sticky so the menus stay reachable while scrolling a long page. */}
+        <div className="sticky top-0 z-40 rounded-lg border bg-white/95 p-1.5 shadow-sm backdrop-blur">
+          <div className="flex items-center justify-between">
+            <MenuBar label="Homepage menu" menus={menus} />
+            <button type="button" className={primary} disabled={!!busy} onClick={() => setPanel(panel === "publish" ? null : "publish")}>
+              {busy === "publish" ? "Publishing…" : "Publish"}
             </button>
-            <button type="button" className={btn} onClick={() => setPanel(panel === "article" ? null : "article")}>
-              Add article…
-            </button>
-            <button type="button" className={btn} onClick={() => addBlocks([newHeading(layoutBottom(blocks))])}>
-              + Section heading
-            </button>
-            <button type="button" className={btn} onClick={() => addBlocks([newDivider(layoutBottom(blocks))])}>
-              + Divider
-            </button>
-            <button type="button" className={btn} onClick={() => addBlocks([newText(layoutBottom(blocks))])}>
-              + Text
-            </button>
-            <button
-              type="button"
-              className={btn}
-              disabled={!hasGaps}
-              title="Move everything up to fill empty space"
-              onClick={() => setBlocks((prev) => closeGaps(prev))}
-            >
-              Close gaps
-            </button>
-
-            <div className="ml-auto flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                className={btn}
-                disabled={blocks.length === 0 || !!busy}
-                onClick={() => setPanel(panel === "clear" ? null : "clear")}
-              >
-                Clear homepage
-              </button>
-              <button type="button" className={btn} disabled={!dirty || !!busy} onClick={discard}>
-                Discard changes
-              </button>
-              <button type="button" className={btn} disabled={!dirty || !!busy} onClick={save}>
-                {busy === "save" ? "Saving…" : "Save draft"}
-              </button>
-              <button type="button" className={btn} disabled={!!busy} onClick={preview}>
-                Preview ↗
-              </button>
-              <button type="button" className={btn} onClick={() => setPanel(panel === "snapshot" ? null : "snapshot")}>
-                Save snapshot…
-              </button>
-              <button
-                type="button"
-                className={btn}
-                aria-expanded={showSnapshots}
-                onClick={() => setShowSnapshots((s) => !s)}
-              >
-                Snapshots ({snapshots.length}) {showSnapshots ? "▴" : "▾"}
-              </button>
-              <button
-                type="button"
-                className={primary}
-                disabled={!!busy}
-                onClick={() => setPanel(panel === "publish" ? null : "publish")}
-              >
-                {busy === "publish" ? "Publishing…" : "Publish"}
-              </button>
-            </div>
           </div>
 
           {panel && (
-            <div className="mt-2 max-w-xl rounded-md border border-neutral-200 bg-neutral-50 p-3">
+            <div
+              ref={panelBox}
+              tabIndex={-1}
+              className={`relative mt-2 max-h-[70vh] overflow-y-auto rounded-md border border-neutral-200 bg-neutral-50 p-3 pr-10 outline-none ${panel === "snapshots" ? "max-w-3xl" : "max-w-xl"}`}
+              onKeyDown={(e) => {
+                if (e.metaKey || e.ctrlKey) return; // let ⌘S through
+                e.stopPropagation(); // Delete and the arrows would change the selected block
+                if (e.key === "Escape") setPanel(null);
+              }}
+            >
+              <button
+                type="button"
+                aria-label="Close"
+                className="absolute right-2 top-2 rounded px-2 py-0.5 text-neutral-500 hover:bg-neutral-200"
+                onClick={() => setPanel(null)}
+              >
+                ✕
+              </button>
               {panel === "edition" && (
                 <EditionPanel
                   editions={editions}
@@ -395,6 +418,25 @@ export function HomepageBuilder({
                   onSave={saveSnapshot}
                   onClose={() => setPanel(null)}
                 />
+              )}
+              {panel === "snapshots" && (
+                <div className="space-y-2">
+                  <h2 className="text-sm font-semibold text-neutral-700">Snapshots</h2>
+                  <SnapshotsPanel snapshots={snapshots} dirty={dirty} onRestore={restore} onRename={rename} onDelete={remove} />
+                </div>
+              )}
+              {panel === "discard" && (
+                <div className="space-y-2 text-sm">
+                  <p>Go back to the last saved draft? Everything you’ve changed since then will be lost.</p>
+                  <div className="flex gap-2">
+                    <button type="button" className={primary} disabled={!dirty || !!busy} onClick={discard}>
+                      Discard changes
+                    </button>
+                    <button type="button" className={btn} onClick={() => setPanel(null)}>
+                      Cancel
+                    </button>
+                  </div>
+                </div>
               )}
               {panel === "clear" && (
                 <div className="space-y-2 text-sm">
@@ -442,8 +484,13 @@ export function HomepageBuilder({
             </div>
           )}
 
+          {(busy === "save" || busy === "export") && (
+            <p className="mt-1.5 px-2 text-sm text-neutral-500" role="status">
+              {busy === "save" ? "Saving…" : "Making the file…"}
+            </p>
+          )}
           {(status || canUndoClear) && (
-            <p className={`mt-2 px-1 text-sm ${status?.kind === "error" ? "text-red-600" : "text-green-700"}`} role="status">
+            <p className={`mt-1.5 px-2 text-sm ${status?.kind === "error" ? "text-red-600" : "text-green-700"}`} role="status">
               {status?.text}{" "}
               {canUndoClear && (
                 <button type="button" className="underline disabled:opacity-50" disabled={!!busy} onClick={undoClear}>
@@ -453,19 +500,6 @@ export function HomepageBuilder({
             </p>
           )}
         </div>
-
-        {showSnapshots && (
-          <section className="space-y-2">
-            <h2 className="text-sm font-semibold text-neutral-700">Snapshots</h2>
-            <SnapshotsPanel
-              snapshots={snapshots}
-              dirty={dirty}
-              onRestore={restore}
-              onRename={rename}
-              onDelete={remove}
-            />
-          </section>
-        )}
 
         <BuilderCanvas
           blocks={blocks}

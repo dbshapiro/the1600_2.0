@@ -231,7 +231,7 @@ export function BuilderCanvas({ blocks, cards, selectedId, onSelect, onBlocksCha
             {blocks.length === 0 && (
               <div className="pointer-events-none absolute inset-x-0 top-28 text-center font-sans text-neutral-500">
                 <p className="text-2xl">Empty front page</p>
-                <p className="mt-2 text-base">Use “Add all articles from edition” above to get started.</p>
+                <p className="mt-2 text-base">Use Articles → Add all articles from edition… above to get started.</p>
               </div>
             )}
             {target && (

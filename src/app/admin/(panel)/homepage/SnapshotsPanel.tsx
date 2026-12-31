@@ -29,7 +29,7 @@ export function SnapshotsPanel({
   if (snapshots.length === 0) {
     return (
       <p className="text-sm text-neutral-500">
-        No snapshots yet. “Save snapshot…” stores the current layout; every Publish also saves one automatically.
+        No snapshots yet. File → Save snapshot… stores the current layout; every Publish also saves one automatically.
       </p>
     );
   }

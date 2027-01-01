@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PageHeader } from "@/components/admin/ui";
 import { EditionsManager } from "@/components/admin/EditionsManager";
@@ -5,6 +6,7 @@ import { EditionsManager } from "@/components/admin/EditionsManager";
 export const metadata = { title: "Editions" };
 
 export default async function EditionsPage() {
+  await requireAdmin();
   const editions = await db.edition.findMany({
     orderBy: [{ sortOrder: "desc" }, { createdAt: "desc" }],
     include: { _count: { select: { articles: true } } },

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
-import { getSession } from "@/lib/auth";
+import { getAdminOrNull } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -20,7 +20,7 @@ export async function POST(request: Request) {
       body,
       request,
       onBeforeGenerateToken: async (pathname) => {
-        if (!(await getSession())) throw new Error("Not signed in");
+        if (!(await getAdminOrNull())) throw new Error("Not signed in");
         if (!/^imports\//.test(pathname)) throw new Error("Invalid upload path");
         return {
           allowedContentTypes: [

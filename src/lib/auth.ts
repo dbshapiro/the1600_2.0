@@ -5,7 +5,9 @@ import { redirect } from "next/navigation";
 import bcrypt from "bcryptjs";
 import { db } from "./db";
 import { passwordLoginOn } from "./google/config";
-import { isManager, mayEnter } from "./people";
+import type { Role } from "@/generated/prisma/enums";
+import { mayEnter } from "./people";
+import { atLeast } from "./roles";
 import { SESSION_COOKIE, sessionCookieOptions, signSession, verifySession, type SessionPayload } from "./session";
 
 /**
@@ -19,23 +21,27 @@ export const getSession = cache(async () => {
   const via = payload.via ?? "password"; // logins from before Google sign-in don't say
   const user = await db.user.findUnique({ where: { id: payload.userId } });
   if (!user || !(await mayEnter(user, via))) return null;
-  return { userId: user.id, email: user.email, name: user.name, manager: isManager(user, via) };
+  return { userId: user.id, email: user.email, name: user.name, role: user.role };
 });
 
 /**
- * Call at the top of every admin server action / route handler.
+ * Call at the top of every admin page and server action. It lets in everyone
+ * who can edit; pass a role to ask for more, or "VIEW_DRAFTS" for less.
  * Middleware already guards /admin pages, but it only checks that the cookie
  * is genuine, and server actions can be invoked directly.
+ * (src/lib/guards.test.ts fails if a page, action or route forgets its check.)
  */
-export async function requireAdmin() {
+export async function requireAdmin(needed: Role = "EDIT") {
   const session = await getSession();
   if (!session) redirect("/admin/login");
+  if (!atLeast(session.role, needed)) redirect(session.role === "VIEW_DRAFTS" ? "/admin/drafts" : "/admin");
   return session;
 }
 
-/** For API route handlers: returns null instead of redirecting. */
-export async function getAdminOrNull() {
-  return getSession();
+/** The same for API routes: returns null instead of redirecting. */
+export async function getAdminOrNull(needed: Role = "EDIT") {
+  const session = await getSession();
+  return session && atLeast(session.role, needed) ? session : null;
 }
 
 export async function startSession(payload: SessionPayload) {

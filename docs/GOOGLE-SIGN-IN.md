@@ -5,11 +5,25 @@ Editors sign in with their school Google account. Two kinds of people get in:
 - **Members of a Google Group you choose.** You add and remove them in Google,
   not here. Removing someone ends their access within about 5 minutes, even if
   they're signed in.
-- **People invited in Admin → People** by anyone who already has access. Only
+- **People invited in Admin → People** by someone whose role allows it. Only
   addresses in the school's domain can be invited.
 
-Everyone who gets in can edit the whole site and invite others. Group members
-can also remove anyone who was invited.
+## Roles
+
+What someone can do depends on their role, from most to least powerful:
+
+| Role | Can |
+|---|---|
+| **Quettaadmin** | own the site: everything below, change anyone's role, remove anyone who was invited, and edit the AI settings |
+| **Edit and sharing** | edit the whole site and invite people, with this role or a lower one; change or remove only the people they invited |
+| **Edit only** | edit and publish everything, but not invite anyone |
+| **View unpublished drafts only** | read unpublished articles and nothing else |
+
+- The `ADMIN_EMAIL` password login starts as a quettaadmin.
+- Group members start with **Edit and sharing**. A quettaadmin can change that in
+  Admin → People, even before they first sign in.
+- Role changes work right away. Nobody can change their own role, so there is
+  always a quettaadmin left.
 
 ## Part 1: sign-in
 
@@ -65,26 +79,32 @@ members, or shows the error Google gave.
 ## Part 3: turn off the password login
 
 The `ADMIN_EMAIL` / `ADMIN_PASSWORD` login is a backup for when Google sign-in
-breaks. Once Google works, either choose a strong password or turn it off:
+breaks. Once Google works, sign in with it once and make at least one Google
+account a quettaadmin. Then either choose a strong password or turn it off:
 
 ```sh
 PASSWORD_LOGIN=off
 ```
 
-If you're ever locked out, remove that line and restart.
+If you're ever locked out, remove that line and restart. If everyone who was a
+quettaadmin has left, run this on the server to make someone else one:
+
+```sh
+npm run quettaadmin -- name@your-school.org
+```
 
 ## Good to know
 
 - These settings are only on the server, so nobody can change who gets in from
   the admin pages.
 - Groups inside the group count too.
-- If someone is in the group and was also invited, the group decides. Anyone
-  with access could invite them again after you remove them, so check
-  Admin → People too if someone must stay out.
+- If someone is in the group and was also invited, the group decides
+  whether they get in. Anyone who can invite could invite them again after you
+  remove them, so check Admin → People too if someone must stay out.
 - If Google can't be reached, people from the group keep access for up to 24
   hours, based on the last list. A restart during an outage forgets that list.
 - Logins last two weeks. Suspending someone's Google account doesn't sign them
   out here; removing them from the group or from Admin → People does.
 - Accounts aren't included in the site's backups.
 
-Code: `src/lib/people.ts` (who gets in), `src/lib/google/` (talking to Google).
+Code: `src/lib/people.ts` (who gets in), `src/lib/roles.ts` (what they can do), `src/lib/google/` (talking to Google).

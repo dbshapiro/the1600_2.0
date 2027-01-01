@@ -17,7 +17,7 @@ async function main() {
   await db.user.upsert({
     where: { email },
     update: {},
-    create: { email, name: "Site Manager", passwordHash: await bcrypt.hash(password, 12) },
+    create: { email, name: "Site Manager", role: "QUETTAADMIN", passwordHash: await bcrypt.hash(password, 12) },
   });
 
   // Built-in fields (keep existing order/labels if the manager changed them)

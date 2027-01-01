@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import { ArticleEditor } from "@/components/admin/ArticleEditor";
 import { ArticleFlags } from "@/components/admin/flags/ArticleFlags";
@@ -7,6 +8,7 @@ import { listArticleFlags } from "@/lib/import/flags";
 export const metadata = { title: "Edit article" };
 
 export default async function EditArticlePage({ params }: { params: Promise<{ id: string }> }) {
+  await requireAdmin();
   const { id } = await params;
   const [article, data, flags] = await Promise.all([loadEditorArticle(id), loadEditorData(), listArticleFlags(id)]);
   if (!article) notFound();

@@ -7,7 +7,7 @@ export const metadata = { title: "AI settings" };
 export const dynamic = "force-dynamic";
 
 export default async function AiSettingsPage() {
-  await requireAdmin();
+  await requireAdmin("QUETTAADMIN");
   const settings = await getPublicAiSettings();
   const row = await db.aiSettings.findUnique({ where: { id: AI_SETTINGS_ID }, select: { updatedAt: true, updatedBy: true } });
   return (

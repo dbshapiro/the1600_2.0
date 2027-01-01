@@ -13,6 +13,14 @@ datasource db {
 
 // ---------- Admin users ----------
 
+// What someone may do, most powerful first. See src/lib/roles.ts.
+enum Role {
+  QUETTAADMIN // the site's owner
+  EDIT_SHARE // edits and invites
+  EDIT
+  VIEW_DRAFTS // reads unpublished articles, nothing else
+}
+
 enum UserAccess {
   GROUP // in the school's Google Group; IT adds and removes people there
   INVITE // invited in Admin → People
@@ -23,6 +31,7 @@ model User {
   email        String   @unique
   name         String
   passwordHash String? // only the backup password login has one
+  role         Role
   // Why this person may sign in with Google. Empty: they may not (password only).
   access       UserAccess?
   googleSub    String?     @unique // Google's permanent id for them; an email address can be given to someone else

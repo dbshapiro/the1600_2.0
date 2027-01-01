@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getSession } from "@/lib/auth";
+import { getAdminOrNull } from "@/lib/auth";
 import { PublicHomepage } from "@/components/homepage/PublicHomepage";
 import { getHeaderData } from "@/components/site/SiteHeader";
 import { PreviewFrame } from "./PreviewFrame";
@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Appearance preview", robots: { index
  * editor's. Non-admins get a 404, like the homepage preview.
  */
 export default async function AppearancePreview() {
-  if (!(await getSession())) notFound();
+  if (!(await getAdminOrNull())) notFound();
   return (
     <PreviewFrame {...await getHeaderData()}>
       <PublicHomepage />

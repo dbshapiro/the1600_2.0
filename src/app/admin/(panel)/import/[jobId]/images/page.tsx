@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { db } from "@/lib/db";
@@ -12,6 +13,7 @@ export const metadata = { title: "Import images" };
 
 /** /admin/import/[jobId]/images — pull the photos out of an import's PDF(s) and send them to its articles. */
 export default async function ImportImagesPage({ params }: { params: Promise<{ jobId: string }> }) {
+  await requireAdmin();
   const { jobId } = await params;
   const job = await db.importJob.findUnique({
     where: { id: jobId },

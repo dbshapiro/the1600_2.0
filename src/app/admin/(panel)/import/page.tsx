@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { aiStatusForImport } from "@/lib/ai";
@@ -28,6 +29,7 @@ const STATUS_LABEL: Record<string, string> = {
 const fileLabel = (files: { filename: string }[]) => (files.length === 1 ? files[0].filename : `${files.length} files`);
 
 export default async function ImportPage() {
+  const me = await requireAdmin();
   const [editions, categories, jobs] = await Promise.all([
     db.edition.findMany({ orderBy: [{ sortOrder: "desc" }, { createdAt: "desc" }], select: { id: true, label: true } }),
     db.category.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
@@ -51,9 +53,13 @@ export default async function ImportPage() {
         </p>
         <p className={`text-xs mt-2 ${aiStatus.active ? "text-neutral-500" : "text-amber-800"}`}>
           {aiStatus.text}{" "}
-          <Link href="/admin/settings/ai" className="underline hover:text-neutral-800">
-            AI settings
-          </Link>
+          {me.role === "QUETTAADMIN" ? (
+            <Link href="/admin/settings/ai" className="underline hover:text-neutral-800">
+              AI settings
+            </Link>
+          ) : (
+            "A quettaadmin can change this."
+          )}
         </p>
       </div>
 

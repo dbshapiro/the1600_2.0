@@ -4,6 +4,7 @@ import { requireAdmin, logout } from "@/lib/auth";
 import { AdminNav } from "@/components/admin/AdminNav";
 import { ShortcutsProvider } from "@/components/admin/Shortcuts";
 import { db } from "@/lib/db";
+import { roleLabel } from "@/lib/roles";
 import { readCustom } from "@/lib/shortcuts/keys";
 
 export const metadata = { title: "Admin" };
@@ -15,7 +16,7 @@ async function logoutAction() {
 }
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  const session = await requireAdmin();
+  const session = await requireAdmin("VIEW_DRAFTS");
   const user = await db.user.findUnique({ where: { id: session.userId }, select: { shortcuts: true } });
   return (
     <div className="min-h-screen bg-neutral-50 text-neutral-900 font-sans md:flex">
@@ -23,8 +24,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <div className="p-4 border-b">
           <Link href="/admin" className="font-semibold">The 1600 · Admin</Link>
           <p className="text-xs text-neutral-500 mt-1 truncate">{session.email}</p>
+          <p className="text-xs text-neutral-500">{roleLabel(session.role)}</p>
         </div>
-        <AdminNav />
+        <AdminNav role={session.role} />
         <div className="p-4 border-t space-y-2 text-sm">
           <a href="/" target="_blank" className="block text-neutral-600 hover:underline">View site ↗</a>
           <form action={logoutAction}>

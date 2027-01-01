@@ -19,7 +19,12 @@ vi.mock("./db", () => {
   };
   return { db: { user } };
 });
-import { admit, canRemove, invite, mayEnter, readAddresses, removeInvite } from "./people";
+import { admit, invite as inviteAs, mayEnter, readAddresses, removeInvite, setRole } from "./people";
+import { atLeast, canManage, canRemove, rolesToGive } from "./roles";
+
+const boss = { userId: "u0", role: "QUETTAADMIN" as const };
+const sharer = { userId: "s", role: "EDIT_SHARE" as const };
+const invite = (emails: string[]) => inviteAs(emails, "EDIT", boss);
 
 const google = (email: string, sub = `sub-${email}`) => ({ sub, email, name: "Name" });
 const get = (email: string) => state.users.find((u) => u.email === email) as never as Parameters<typeof mayEnter>[0] & Row;
@@ -41,7 +46,7 @@ it("turns away school accounts that are neither in the group nor invited", async
 });
 
 it("lets group members in, and out again when IT removes them, even if they had been invited", async () => {
-  await invite(["ana@school.org"], "u0");
+  await invite(["ana@school.org"]);
   state.members = ["ana@school.org"];
   expect(await admit(google("ana@school.org"))).toHaveProperty("userId");
   expect(await mayEnter(get("ana@school.org"), "google")).toBe(true);
@@ -51,32 +56,32 @@ it("lets group members in, and out again when IT removes them, even if they had 
 });
 
 it("lets invited people in until they're removed", async () => {
-  expect(await invite(["bo@school.org", "ana@school.org"], "u0")).toEqual({ added: ["bo@school.org", "ana@school.org"], already: [] });
-  expect(await invite(["bo@school.org"], "u0")).toEqual({ added: [], already: ["bo@school.org"] });
+  expect(await invite(["bo@school.org", "ana@school.org"])).toEqual({ added: ["bo@school.org", "ana@school.org"], already: [] });
+  expect(await invite(["bo@school.org"])).toEqual({ added: [], already: ["bo@school.org"] });
   await admit(google("bo@school.org"));
   const bo = get("bo@school.org");
   expect(await mayEnter(bo, "google")).toBe(true);
   expect(await mayEnter(bo, "password")).toBe(false);
-  expect(await removeInvite(bo.id, { userId: "someone", manager: false })).toBe(false);
-  expect(await removeInvite(bo.id, { userId: "u0", manager: false })).toBe(true);
+  expect(await removeInvite(bo.id, { userId: "someone", role: "EDIT_SHARE" })).toBe(false);
+  expect(await removeInvite(bo.id, { userId: "u0", role: "EDIT_SHARE" })).toBe(true);
   expect(get("bo@school.org")).toBeUndefined();
 });
 
 it("doesn't pass an invitation on when the school gives the address to someone else", async () => {
-  await invite(["bo@school.org"], "u0");
+  await invite(["bo@school.org"]);
   await admit(google("bo@school.org", "first"));
   expect(await admit(google("bo@school.org", "second"))).toEqual({ problem: "not-invited" });
 });
 
 it("follows someone whose address changes", async () => {
-  await invite(["bo@school.org"], "u0");
+  await invite(["bo@school.org"]);
   await admit(google("bo@school.org", "1"));
   await admit(google("bo.new@school.org", "1"));
   expect(state.users.map((u) => u.email)).toEqual(["bo.new@school.org"]);
 });
 
 it("invites only school addresses", async () => {
-  for (const bad of ["a@gmail.com", "a@evil-school.org", "a@school.org.evil.com", "a@b@school.org"]) expect(await invite([bad], "u0")).toHaveProperty("error");
+  for (const bad of ["a@gmail.com", "a@evil-school.org", "a@school.org.evil.com", "a@b@school.org"]) expect(await invite([bad])).toHaveProperty("error");
   expect(state.users).toEqual([]);
 });
 
@@ -89,13 +94,70 @@ it("keeps the password login apart from Google access", async () => {
   expect(await mayEnter(admin, "password")).toBe(false);
 });
 
-it("decides who can remove whom", () => {
-  const them = { id: "b", access: "INVITE" as const, invitedById: "a" };
-  expect(canRemove({ userId: "a", manager: false }, them)).toBe(true);
-  expect(canRemove({ userId: "c", manager: false }, them)).toBe(false);
-  expect(canRemove({ userId: "c", manager: true }, them)).toBe(true);
-  expect(canRemove({ userId: "b", manager: true }, them)).toBe(false);
-  expect(canRemove({ userId: "c", manager: true }, { ...them, access: "GROUP" })).toBe(false);
+it("ranks the roles", () => {
+  expect(atLeast("QUETTAADMIN", "EDIT_SHARE")).toBe(true);
+  expect(atLeast("EDIT", "EDIT")).toBe(true);
+  expect(atLeast("EDIT", "EDIT_SHARE")).toBe(false);
+  expect(atLeast("VIEW_DRAFTS", "EDIT")).toBe(false);
+  expect(rolesToGive("EDIT_SHARE")).toEqual(["EDIT_SHARE", "EDIT", "VIEW_DRAFTS"]);
+  expect(rolesToGive("EDIT")).toEqual([]);
+  expect(rolesToGive("VIEW_DRAFTS")).toEqual([]);
+});
+
+it("decides who can manage whom", () => {
+  const them = { id: "b", role: "EDIT" as const, access: "INVITE" as const, invitedById: "s", passwordHash: null };
+  const other = { ...sharer, userId: "x" };
+  expect(canManage(sharer, them)).toBe(true);
+  expect(canManage(other, them)).toBe(false);
+  expect(canManage(sharer, { ...them, role: "QUETTAADMIN" })).toBe(false);
+  expect(canManage(sharer, { ...them, passwordHash: "x" })).toBe(false);
+  expect(canManage({ ...sharer, role: "EDIT" }, them)).toBe(false);
+  expect(canManage(boss, { ...them, role: "QUETTAADMIN" })).toBe(true);
+  expect(canManage({ ...boss, userId: "b" }, them)).toBe(false); // never yourself
+  expect(canRemove(boss, them)).toBe(true);
+  expect(canRemove(boss, { ...them, access: "GROUP" })).toBe(false);
+});
+
+it("doesn't let anyone give out more than they have", async () => {
+  expect(await inviteAs(["bo@school.org"], "QUETTAADMIN", sharer)).toHaveProperty("error");
+  expect(await inviteAs(["bo@school.org"], "VIEW_DRAFTS", { userId: "e", role: "EDIT" })).toHaveProperty("error");
+  await inviteAs(["bo@school.org"], "VIEW_DRAFTS", sharer);
+  expect(get("bo@school.org")).toMatchObject({ role: "VIEW_DRAFTS", invitedById: "s" });
+  expect(await setRole("bo@school.org", "QUETTAADMIN", sharer)).toBe(false);
+  expect(await setRole("bo@school.org", "EDIT", sharer)).toBe(true);
+  await admit(google("bo@school.org"));
+  expect(get("bo@school.org").role).toBe("EDIT"); // signing in doesn't change it
+  expect(await setRole("bo@school.org", "QUETTAADMIN", boss)).toBe(true);
+  expect(await setRole("bo@school.org", "VIEW_DRAFTS", sharer)).toBe(false); // out of their reach now
+});
+
+it("gives people in the group a role, before or after they first sign in", async () => {
+  state.members = ["ana@school.org", "cy@school.org"];
+  await admit(google("ana@school.org"));
+  expect(get("ana@school.org").role).toBe("EDIT_SHARE");
+  expect(await setRole("cy@school.org", "VIEW_DRAFTS", sharer)).toBe(false);
+  expect(await setRole("cy@school.org", "VIEW_DRAFTS", boss)).toBe(true);
+  await admit(google("cy@school.org"));
+  expect(get("cy@school.org").role).toBe("VIEW_DRAFTS");
+  expect(await setRole("stranger@school.org", "EDIT", boss)).toBe(false);
+});
+
+it("doesn't pass a role on when the school gives the address to someone else", async () => {
+  state.members = ["ana@school.org"];
+  await admit(google("ana@school.org", "first"));
+  await setRole("ana@school.org", "QUETTAADMIN", boss);
+  await admit(google("ana@school.org", "second"));
+  expect(get("ana@school.org").role).toBe("EDIT_SHARE");
+});
+
+it("protects the password login's account from being taken over by an invitation", async () => {
+  state.users = [{ id: "u1", email: "admin@school.org", passwordHash: "x", access: null, googleSub: null, role: "QUETTAADMIN" }];
+  expect(await inviteAs(["admin@school.org"], "VIEW_DRAFTS", sharer)).toEqual({ added: [], already: ["admin@school.org"] });
+  expect(get("admin@school.org")).toMatchObject({ role: "QUETTAADMIN", access: null });
+  await inviteAs(["admin@school.org"], "VIEW_DRAFTS", { ...boss, userId: "u2" });
+  expect(get("admin@school.org")).toMatchObject({ role: "QUETTAADMIN", access: "INVITE" });
+  await admit(google("admin@school.org", "first"));
+  expect(await admit(google("admin@school.org", "second"))).toEqual({ problem: "address-taken" });
 });
 
 it("reads addresses however they're pasted", () => {

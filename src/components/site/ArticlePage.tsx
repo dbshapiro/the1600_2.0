@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { cache, Fragment, type ReactNode } from "react";
 import { db } from "@/lib/db";
-import { articleInclude, getFieldDefinitions } from "@/lib/queries";
+import { articleInclude, getFieldDefinitions, type ArticleWithRelations } from "@/lib/queries";
 import { renderRichText } from "@/lib/richtext-server";
 import { Byline } from "@/components/site/Byline";
 import { CategoryLabel } from "@/components/site/CategoryLabel";
@@ -70,7 +70,11 @@ export async function ArticlePage({ slug, editionSlug, requestedPath }: { slug: 
   if (!article) notFound();
   const canonical = articlePathFor(article);
   if (canonical !== requestedPath) permanentRedirect(canonical);
+  return <ArticleView article={article} />;
+}
 
+/** Draws an article. Also used to read drafts (src/app/(site)/preview/article), so check who's asking before loading one. */
+export async function ArticleView({ article }: { article: ArticleWithRelations }) {
   const fields = await getFieldDefinitions();
   const shown = new Map(fields.map((f) => [f.key, f.showOnArticlePage]));
   const isShown = (key: string) => shown.get(key) ?? true;

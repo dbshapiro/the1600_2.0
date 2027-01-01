@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import { listToolUploads, toolEntries } from "@/lib/pdf-images/service";
 import { PdfUploadForm } from "@/components/admin/pdf-images/PdfUploadForm";
 import { ToolUploadList } from "@/components/admin/pdf-images/ToolUploadList";
@@ -7,6 +8,7 @@ export const metadata = { title: "PDF images" };
 
 /** /admin/media/pdf-images — upload any PDF and pull its images out, outside of an import. */
 export default async function PdfImagesPage() {
+  await requireAdmin();
   const jobs = await listToolUploads();
   const rows = jobs.map((j) => ({
     jobId: j.id,

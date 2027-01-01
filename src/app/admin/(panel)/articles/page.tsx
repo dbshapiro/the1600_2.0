@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import Link from "next/link";
 import { unresolvedCounts } from "@/lib/import/flags";
 import { db } from "@/lib/db";
@@ -12,6 +13,7 @@ const PAGE_SIZE = 25;
 type Search = { q?: string; edition?: string; category?: string; writer?: string; status?: string; page?: string };
 
 export default async function ArticlesPage({ searchParams }: { searchParams: Promise<Search> }) {
+  await requireAdmin();
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
 

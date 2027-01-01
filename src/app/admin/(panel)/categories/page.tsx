@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PageHeader } from "@/components/admin/ui";
 import { CategoryTree, type CategoryNode } from "@/components/admin/CategoryTree";
@@ -5,6 +6,7 @@ import { CategoryTree, type CategoryNode } from "@/components/admin/CategoryTree
 export const metadata = { title: "Categories" };
 
 export default async function CategoriesPage() {
+  await requireAdmin();
   const cats = await db.category.findMany({
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     include: { _count: { select: { articles: true } } },

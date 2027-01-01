@@ -1,9 +1,12 @@
 "use client";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
+import type { Role } from "@/generated/prisma/enums";
+import { atLeast } from "@/lib/roles";
 
-// Sidebar links. Each one is a folder under src/app/admin/(panel)/.
-const LINKS = [
+// Sidebar links. Each one is a folder under src/app/admin/(panel)/. Editors see those without a `needs`.
+// This only hides links; the pages check for themselves who may open them.
+const LINKS: { href: string; label: string; needs?: Role }[] = [
   { href: "/admin", label: "Dashboard" },
   { href: "/admin/articles", label: "Articles" },
   { href: "/admin/import", label: "Import" },
@@ -14,8 +17,8 @@ const LINKS = [
   { href: "/admin/writers", label: "Writers" },
   { href: "/admin/fields", label: "Article fields" },
   { href: "/admin/appearance", label: "Appearance" },
-  { href: "/admin/settings/people", label: "People" },
-  { href: "/admin/settings/ai", label: "AI settings" },
+  { href: "/admin/settings/people", label: "People", needs: "EDIT_SHARE" },
+  { href: "/admin/settings/ai", label: "AI settings", needs: "QUETTAADMIN" },
   { href: "/admin/settings/shortcuts", label: "Keyboard shortcuts" },
   { href: "/admin/export", label: "Export & backup" },
 ];
@@ -27,11 +30,14 @@ function Pending() {
   return <span role="status" aria-label="Loading" className="absolute inset-0 animate-pulse rounded bg-neutral-900/15 ring-1 ring-neutral-400" />;
 }
 
-export function AdminNav() {
+const DRAFTS = [{ href: "/admin/drafts", label: "Drafts" }];
+
+export function AdminNav({ role }: { role: Role }) {
   const path = usePathname();
+  const links = role === "VIEW_DRAFTS" ? DRAFTS : LINKS.filter((l) => atLeast(role, l.needs ?? "EDIT"));
   return (
     <nav className="p-2 flex md:flex-col gap-1 overflow-x-auto text-sm">
-      {LINKS.map((l) => {
+      {links.map((l) => {
         const active = l.href === "/admin" ? path === "/admin" : path.startsWith(l.href);
         return (
           <Link

@@ -11,6 +11,7 @@
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio",
     "db:local": "prisma dev --name the1600 --detach",
+    "quettaadmin": "tsx scripts/quettaadmin.ts",
     "restore": "tsx --conditions=react-server scripts/restore.ts",
     "fonts": "tsx --conditions=react-server scripts/update-fonts.ts",
     "typecheck": "tsc --noEmit",

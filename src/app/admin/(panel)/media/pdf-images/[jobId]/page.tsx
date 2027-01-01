@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
@@ -10,6 +11,7 @@ export const metadata = { title: "PDF images" };
 
 /** /admin/media/pdf-images/[jobId] — the image tool for one standalone upload. */
 export default async function PdfImagesUploadPage({ params }: { params: Promise<{ jobId: string }> }) {
+  await requireAdmin();
   const { jobId } = await params;
   const job = await db.importJob.findUnique({ where: { id: jobId }, include: { files: { orderBy: { createdAt: "asc" } } } });
   if (!job || !isToolOnlyJob(job)) notFound();

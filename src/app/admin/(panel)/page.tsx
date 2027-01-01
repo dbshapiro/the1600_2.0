@@ -1,7 +1,9 @@
+import { requireAdmin } from "@/lib/auth";
 import Link from "next/link";
 import { db } from "@/lib/db";
 
 export default async function AdminDashboard() {
+  await requireAdmin();
   const [published, drafts, writers, categories, editions, flagged] = await Promise.all([
     db.article.count({ where: { status: "PUBLISHED" } }),
     db.article.count({ where: { status: "DRAFT" } }),

@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import { getFieldDefinitions } from "@/lib/queries";
 import { PageHeader } from "@/components/admin/ui";
 import { FieldsEditor } from "@/components/admin/FieldsEditor";
@@ -5,6 +6,7 @@ import { FieldsEditor } from "@/components/admin/FieldsEditor";
 export const metadata = { title: "Article fields" };
 
 export default async function FieldsPage() {
+  await requireAdmin();
   const defs = await getFieldDefinitions();
   return (
     <div className="max-w-4xl">

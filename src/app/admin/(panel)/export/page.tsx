@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import Link from "next/link";
 import { existsSync, statSync } from "fs";
 import { PageHeader, card } from "@/components/admin/ui";
@@ -12,6 +13,7 @@ export const metadata = { title: "Export & backup" };
 type Search = { edition?: string; category?: string; articles?: string };
 
 export default async function ExportPage({ searchParams }: { searchParams: Promise<Search> }) {
+  await requireAdmin();
   const sp = await searchParams;
   const [articles, editions, categories, media, importFiles] = await Promise.all([
     db.article.findMany({ select: {

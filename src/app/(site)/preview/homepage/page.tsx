@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getSession } from "@/lib/auth";
+import { getAdminOrNull } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { HomepageGrid } from "@/components/homepage/HomepageGrid";
 import { getLayoutRow, resolveLayout } from "@/lib/homepage/server";
@@ -20,7 +20,7 @@ export default async function HomepagePreview({
 }: {
   searchParams: Promise<{ snapshot?: string }>;
 }) {
-  if (!(await getSession())) notFound();
+  if (!(await getAdminOrNull())) notFound();
   const { snapshot: snapshotId } = await searchParams;
 
   let label: string;

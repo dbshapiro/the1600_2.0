@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import { notFound, redirect } from "next/navigation";
 import { isToolOnlyJob } from "@/lib/pdf-images/types";
 import Link from "next/link";
@@ -13,6 +14,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Review import" };
 
 export default async function ReviewPage({ params }: { params: Promise<{ jobId: string }> }) {
+  await requireAdmin();
   const { jobId } = await params;
   const job = await db.importJob.findUnique({
     where: { id: jobId },

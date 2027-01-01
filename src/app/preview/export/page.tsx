@@ -4,7 +4,7 @@ import { SiteFonts } from "@/components/site/SiteFonts";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { SiteShell } from "@/components/site/SiteShell";
-import { getSession } from "@/lib/auth";
+import { getAdminOrNull } from "@/lib/auth";
 import { getSiteSettings, themeCss } from "@/lib/settings";
 import { ExportFrame } from "./ExportFrame";
 
@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Homepage export", robots: { index: f
  * hidden <iframe> and sends it the layout. Non-admins get a 404, like the previews.
  */
 export default async function HomepageExport() {
-  if (!(await getSession())) notFound();
+  if (!(await getAdminOrNull())) notFound();
   const s = await getSiteSettings();
   return (
     <>

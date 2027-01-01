@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
@@ -7,6 +8,7 @@ import { WriterForm } from "@/components/admin/WriterForm";
 export const metadata = { title: "Edit writer" };
 
 export default async function WriterPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireAdmin();
   const { id } = await params;
   const w = await db.writer.findUnique({ where: { id }, include: { photo: true, _count: { select: { articles: true } } } });
   if (!w) notFound();

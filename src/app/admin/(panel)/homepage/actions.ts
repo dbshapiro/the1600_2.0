@@ -8,10 +8,10 @@ import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { articleSummary } from "@/lib/queries";
+import { articleSummary, inCategory } from "@/lib/queries";
 import { revalidateSite } from "@/lib/revalidate";
-import { checkLayout, sanitizeLayout } from "@/lib/homepage/schema";
-import { articleIdsOf, editionCards, loadCards, toCard } from "@/lib/homepage/server";
+import { checkLayout, MAX_BLOCKS, sanitizeLayout } from "@/lib/homepage/schema";
+import { articleIdsOf, cardsWhere, loadCards, toCard } from "@/lib/homepage/server";
 import type { CardArticle, CardMap, HomepageLayoutData } from "@/lib/homepage/types";
 import { listSnapshots, type SnapshotSummary } from "./snapshots";
 
@@ -70,12 +70,27 @@ export async function loadDraft(): Promise<Ok<{ layout: HomepageLayoutData; card
   return { ok: true, layout, cards: await loadCards(articleIdsOf(layout.blocks)) };
 }
 
-/** Published articles in an edition (for "Add all articles from edition"). */
-export async function getEditionArticles(editionId: unknown): Promise<Ok<{ cards: CardArticle[] }> | Fail> {
+// null means all of them.
+const matchSchema = z.object({ editionId: idSchema.nullable(), categoryId: idSchema.nullable() });
+
+/**
+ * Published articles in an edition, a category, or both, newest first (for
+ * "Add all articles from…"). More than a page can hold comes back as just the total.
+ */
+export async function getMatchingArticles(choices: unknown): Promise<Ok<{ total: number; cards: CardArticle[] }> | Fail> {
   await requireAdmin();
-  const id = idSchema.safeParse(editionId);
-  if (!id.success) return { ok: false, error: "Pick an edition" };
-  return { ok: true, cards: await editionCards(id.data) };
+  const c = matchSchema.safeParse(choices);
+  if (!c.success) return { ok: false, error: "Pick an edition or a category" };
+  const { editionId, categoryId } = c.data;
+  const where = {
+    status: "PUBLISHED",
+    ...(editionId && { editionId }),
+    ...(categoryId && inCategory(categoryId)),
+  } satisfies Prisma.ArticleWhereInput;
+  const total = await db.article.count({ where });
+  if (total > MAX_BLOCKS) return { ok: true, total, cards: [] };
+  const cards = await cardsWhere(where);
+  return { ok: true, total: cards.length, cards };
 }
 
 /** Search published articles by title/subtitle/writer for the "Add article…" picker. */

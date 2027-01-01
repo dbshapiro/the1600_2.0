@@ -22,6 +22,7 @@ export const SHORTCUTS = [
   { id: "homepage.clear", group: "Homepage editor", label: "Clear homepage (asks first)", keys: "" },
   { id: "homepage.addArticle", group: "Homepage editor", label: "Add article", keys: "mod+k" }, // the usual "search for something" keys
   { id: "homepage.addEdition", group: "Homepage editor", label: "Add all articles from edition", keys: "mod+shift+k" },
+  { id: "homepage.addCategory", group: "Homepage editor", label: "Add all articles from category", keys: "mod+shift+alt+k" }, // next to the two above
   { id: "homepage.addHeading", group: "Homepage editor", label: "Add section heading", keys: "mod+alt+1" }, // Heading 1 in Google Docs and Word
   { id: "homepage.addDivider", group: "Homepage editor", label: "Add divider", keys: "" },
   { id: "homepage.addText", group: "Homepage editor", label: "Add text", keys: "mod+alt+0" }, // Normal text in Google Docs

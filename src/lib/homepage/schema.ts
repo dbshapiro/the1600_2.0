@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { designInfo, mayHold, type DesignId } from "./designs";
+import { designInfo, mayHold, PAGE_BLOCK_TYPES, type DesignId } from "./designs";
 import { GRID_COLUMNS, MAX_BLOCK_ROWS, MAX_BLOCKS, type HomepageBlock, type HomepageLayoutData } from "./types";
 
 /**
@@ -83,8 +83,17 @@ const siteBlock = z.object({
   ...position,
 });
 
+const pageBlock = z.object({
+  id: blockId,
+  type: z.enum(PAGE_BLOCK_TYPES),
+  align,
+  size: z.enum(["sm", "md", "lg", "xl"]).optional(),
+  field: z.string().min(1).max(100).optional(),
+  ...position,
+});
+
 export const blockSchema = z
-  .discriminatedUnion("type", [articleBlock, headingBlock, dividerBlock, textBlock, siteBlock])
+  .discriminatedUnion("type", [articleBlock, headingBlock, dividerBlock, textBlock, siteBlock, pageBlock])
   .refine((b) => b.x + b.w <= GRID_COLUMNS, { message: "Block extends past the right edge of the grid" });
 
 export const layoutSchema = z

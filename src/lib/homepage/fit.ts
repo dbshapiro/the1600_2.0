@@ -1,3 +1,4 @@
+import { isPageBlock } from "./designs";
 import { columnStep, fitHeights } from "./grid";
 import {
   CANVAS_WIDTH,
@@ -16,9 +17,9 @@ import {
  * code here.
  */
 
-/** Blocks that are always exactly as tall as their text: text blocks, and stories showing no photo. */
+/** Blocks that are always exactly as tall as what's in them: text, parts of a page, and stories showing no photo. */
 export function fitsText(b: HomepageBlock, cards: CardMap): boolean {
-  if (b.type !== "article") return b.type === "text";
+  if (b.type !== "article") return b.type === "text" || isPageBlock(b);
   const card = cards[b.articleId];
   return !!card && !(b.show.image && card.image);
 }

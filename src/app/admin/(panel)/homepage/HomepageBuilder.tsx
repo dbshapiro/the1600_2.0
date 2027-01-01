@@ -9,7 +9,18 @@ import {
   newHeading,
   newText,
 } from "@/lib/homepage/arrange";
-import { designInfo, newSiteBlock, SITE_BLOCK_TYPES, SITE_BLOCKS, type DesignId } from "@/lib/homepage/designs";
+import {
+  designInfo,
+  newPageBlock,
+  newSiteBlock,
+  ownerOf,
+  PAGE_BLOCKS,
+  SITE_BLOCK_TYPES,
+  SITE_BLOCKS,
+  type DesignId,
+  type FieldOption,
+} from "@/lib/homepage/designs";
+import type { PageSample } from "@/components/site/page-sample";
 import type { SiteData } from "@/components/site/SiteHeaderView";
 import { closeGaps, removeBlock } from "@/lib/homepage/grid";
 import { MenuBar } from "@/components/admin/MenuBar";
@@ -60,6 +71,8 @@ export function HomepageBuilder({
   design,
   designs,
   site,
+  page,
+  scopes,
   initialLayout,
   initialCards,
   initialSnapshots,
@@ -73,6 +86,10 @@ export function HomepageBuilder({
   /** The ones this person may edit, for the "Designing" menu. */
   designs: DesignId[];
   site: SiteData;
+  /** For article, section… pages: a real one to fill the design with, and the custom article fields. */
+  page: (PageSample & { fields: FieldOption[] }) | null;
+  /** Whether this design is for every article or section, or just one. */
+  scopes: { id: DesignId; label: string }[];
   initialLayout: HomepageLayoutData;
   initialCards: CardMap;
   initialSnapshots: SnapshotSummary[];
@@ -85,6 +102,8 @@ export function HomepageBuilder({
 }) {
   const isHome = design === "home";
   const { label: designLabel, noun } = designInfo(design);
+  const owner = ownerOf(design);
+  const appliesTo = !page ? "on every page" : owner ? `for just this ${owner.kind}` : page.kind === "notFound" ? "" : `for every ${page.kind}`;
   const [blocks, setBlocks] = useState<HomepageBlock[]>(initialLayout.blocks);
   const [cards, setCards] = useState<CardMap>(initialCards);
   // JSON of the layout as last saved to / loaded from the server. Comparing
@@ -178,6 +197,12 @@ export function HomepageBuilder({
   /** The canvas measured some blocks that aren't as tall as their content needs. */
   function onFit(fitted: HomepageBlock[]) {
     setBlocks(fitted);
+    if (page) {
+      // Visitors' pages stretch to fit by themselves, so a height here only reflects the example: not a change to save.
+      if (!dirty) setSavedJson(serialize(fitted));
+      if (liveJson === currentJson) setLiveJson(serialize(fitted));
+      return;
+    }
     // With no edits yet, this is a layout that was just opened, so say why it now has unsaved changes.
     if (!dirty) {
       const text = `${isHome ? "Stories were resized to fit their text." : "Some blocks were resized to fit what’s in them."} Save the draft to keep this.`;
@@ -357,7 +382,7 @@ export function HomepageBuilder({
     setPublishedAt(null);
     setSnapshots(r.snapshots);
     setSelectedId(null);
-    setStatus({ kind: "ok", text: `Visitors see the original ${noun} again. Your design is in File → Manage snapshots.` });
+    setStatus({ kind: "ok", text: `Visitors see the ${owner ? `same design as every other ${owner.kind}` : `original ${noun}`} again. Your design is in File → Manage snapshots.` });
   }
 
   const latestEdition = editions[0]?.label;
@@ -371,6 +396,17 @@ export function HomepageBuilder({
   const isLive = liveJson !== null && liveJson === currentJson;
 
   const nothing = blocks.length === 0;
+  /** Parts a page is hard to use without. Said before publishing. */
+  const missing = (() => {
+    if (!page || nothing) return null;
+    const needed = { pageTitle: "title", pageBody: "article text", pageEmbed: "game", pageList: "list of articles" };
+    const gone = PAGE_BLOCKS[page.kind].flatMap(([type]) => {
+      if (!(type in needed) || blocks.some((b) => b.type === type)) return [];
+      if ((type === "pageEmbed" && page.kind !== "game") || (type === "pageBody" && page.kind === "game")) return [];
+      return [needed[type as keyof typeof needed]];
+    });
+    return gone.length ? `There’s no ${gone.join(" or ")} on this page, so visitors won’t see ${gone.length > 1 ? "them" : "it"}${appliesTo && ` ${appliesTo}`}.` : null;
+  })();
   // Each item's `id` gives it its keyboard shortcut (see src/lib/shortcuts/list.ts).
   // Clear is in the File menu and is also a button beside Publish.
   const clearItem: MenuItem = { id: "homepage.clear", label: `Clear ${noun}…`, disabled: nothing || !!busy, onSelect: () => openPanel("clear") };
@@ -394,7 +430,7 @@ export function HomepageBuilder({
           : []),
         { id: "homepage.discard", label: "Discard changes…", disabled: !dirty || !!busy, onSelect: () => openPanel("discard") },
         clearItem,
-        ...(isHome ? [] : [{ label: `Reset to the original ${noun}…`, disabled: !!busy, onSelect: () => openPanel("reset") }]),
+        ...(isHome ? [] : [{ label: owner ? `Use the same design as every other ${owner.kind}…` : `Reset to the original ${noun}…`, disabled: !!busy, onSelect: () => openPanel("reset") }]),
       ],
     },
     isHome ? {
@@ -403,6 +439,21 @@ export function HomepageBuilder({
         { id: "homepage.addArticle", label: "Add article…", onSelect: () => openPanel("article") },
         { id: "homepage.addEdition", label: "Add all articles from edition…", onSelect: () => openPanel("edition") },
         { id: "homepage.addCategory", label: "Add all articles from category…", onSelect: () => openPanel("category") },
+      ],
+    } : page ? {
+      label: "Add",
+      items: [
+        ...PAGE_BLOCKS[page.kind].map(([type, label]) => ({
+          label,
+          disabled: blocks.some((b) => b.type === type), // one of each is enough
+          onSelect: () => addBlocks([newPageBlock(type, layoutBottom(blocks))]),
+        })),
+        ...(page.fields.length ? (["separator"] as const) : []),
+        ...page.fields.map(({ key, label }) => ({
+          label,
+          disabled: blocks.some((b) => b.type === "pageField" && b.field === key),
+          onSelect: () => addBlocks([newPageBlock("pageField", layoutBottom(blocks), { field: key })]),
+        })),
       ],
     } : {
       label: "Add",
@@ -453,7 +504,7 @@ export function HomepageBuilder({
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <div className="flex items-center gap-3">
-              <h1 className="text-2xl font-semibold">{designLabel}</h1>
+              <h1 className="shrink-0 text-2xl font-semibold">{designLabel}</h1>
               {designs.length > 1 && (
                 <nav aria-label="What to design" className="flex overflow-hidden rounded border border-neutral-300 text-sm">
                   {designs.map((d) => (
@@ -470,9 +521,36 @@ export function HomepageBuilder({
                 </nav>
               )}
             </div>
+            {scopes.length > 1 && (
+              <label className="mt-2 flex items-center gap-2 text-sm">
+                This design is for
+                <select
+                  value={design}
+                  // Also a full page load, for the same reason.
+                  onChange={(e) => window.location.assign(`/admin/homepage?design=${e.target.value}`)}
+                  className="max-w-md rounded border border-neutral-300 bg-white px-2 py-1"
+                >
+                  {scopes.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <p className="text-sm text-neutral-500">
               Drag a block to move it. Click it to resize it or change its options. Everything snaps to the grid, and blocks in the way move down.{" "}
-              {isHome ? "Stories without a photo fit their text." : `This ${noun} is on every page. Names, logo and text come from Appearance.`}
+              {isHome
+                ? "Stories without a photo fit their text."
+                : !page
+                  ? `This ${noun} is on every page. Names, logo and text come from Appearance.`
+                  : page.kind === "notFound"
+                    ? "Visitors see this when a web address doesn’t exist."
+                    : owner
+                      ? `Changes here affect only this ${owner.kind}.`
+                      : page.name
+                        ? `Shown with “${page.name}” as an example. On the site, each part fits whatever that ${page.kind} has.`
+                        : `There’s no published ${page.kind} to show as an example yet.`}
             </p>
           </div>
           <div className="flex items-center gap-3 text-sm">
@@ -489,7 +567,7 @@ export function HomepageBuilder({
                 ? `${isLive ? "Live" : "Draft differs from live"} · published ${new Date(publishedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`
                 : isHome
                   ? "Never published (the site shows an automatic layout)"
-                  : `Not published (visitors see the original ${noun})`}
+                  : owner ? `Not published (visitors see the same design as every other ${owner.kind})` : `Not published (visitors see the original ${noun})`}
             </span>
           </div>
         </div>
@@ -542,6 +620,7 @@ export function HomepageBuilder({
           blocks={blocks}
           cards={cards}
           site={site}
+          page={page}
           ruled={isHome}
           empty={isHome ? ["Empty front page", "Use Articles → Add all articles from edition… above to get started."] : [`Empty ${noun}`, "Use the Add menu above to put something here."]}
           selectedId={selectedId}
@@ -613,7 +692,7 @@ export function HomepageBuilder({
           {panel === "reset" && (
             <Confirm action={busy === "reset" ? "Resetting…" : "Use the original"} danger disabled={!!busy} busy={panelBusy} onConfirm={reset} onCancel={closePanel}>
               <p>
-                Visitors will see the {noun} the site came with, right away. Your last saved draft is kept as a snapshot, so you can
+                Visitors will see {owner ? `the same design as every other ${owner.kind}` : `the ${noun} the site came with`}, right away. Your last saved draft is kept as a snapshot, so you can
                 bring it back.{dirty && " Changes you haven’t saved will be lost."}
               </p>
             </Confirm>
@@ -626,7 +705,8 @@ export function HomepageBuilder({
               onConfirm={publish}
               onCancel={closePanel}
             >
-              {!isHome && nothing && <p className="text-amber-700">This is empty, so the site will have no {noun} at all.</p>}
+              {!isHome && nothing && <p className="text-amber-700">{page ? "This is empty, so visitors will see a blank page." : `This is empty, so the site will have no ${noun} at all.`}</p>}
+              {missing && <p className="text-amber-700">{missing}</p>}
               {!isHome && design === "header" && !nothing && !blocks.some((b) => b.type === "menu") && (
                 <p className="text-amber-700">There’s no section menu, so visitors will have a harder time finding sections.</p>
               )}
@@ -637,7 +717,7 @@ export function HomepageBuilder({
                 </p>
               )}
               <p>
-                Visitors will see this {isHome ? "layout" : `${noun} on every page`} right away. It will be saved as the draft too, and a “Published” snapshot is
+                Visitors will see this {isHome ? "layout" : `${noun} ${appliesTo}`.trim()} right away. It will be saved as the draft too, and a “Published” snapshot is
                 recorded so you can roll back.
               </p>
             </Confirm>

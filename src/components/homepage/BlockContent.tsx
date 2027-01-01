@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { SiteBlockContent } from "@/components/site/SiteBlockContent";
+import { PageBlockContent, type PageParts } from "@/components/site/PageBlockContent";
+import { isPageBlock, type FieldOption, type PageKind } from "@/lib/homepage/designs";
 import type { SiteData } from "@/components/site/SiteHeaderView";
 import type { Align, CardMap, DividerBlock, HeadingBlock, HomepageBlock, TextBlock } from "@/lib/homepage/types";
 import { ArticleCard } from "./ArticleCard";
@@ -11,6 +13,9 @@ export function BlockContent({
   block,
   cards,
   site,
+  parts,
+  kind,
+  fields,
   editing = false,
   eager = false,
 }: {
@@ -18,6 +23,10 @@ export function BlockContent({
   cards: CardMap;
   /** Needed by blocks that show part of the site, such as the logo. */
   site?: SiteData;
+  /** Needed by the parts of an article, section… page. */
+  parts?: PageParts;
+  kind?: PageKind | null;
+  fields?: readonly FieldOption[];
   editing?: boolean;
   eager?: boolean;
 }) {
@@ -41,6 +50,7 @@ export function BlockContent({
     case "text":
       return <TextContent block={block} />;
     default:
+      if (isPageBlock(block)) return <PageBlockContent block={block} parts={parts ?? {}} editing={editing} kind={kind} fields={fields} />;
       return site ? <SiteBlockContent block={block} site={site} editing={editing} /> : null;
   }
 }

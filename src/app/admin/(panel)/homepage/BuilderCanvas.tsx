@@ -4,7 +4,8 @@ import { alignClass, BlockContent, TextContent } from "@/components/homepage/Blo
 import { popoutIsActive } from "@/components/admin/Popout";
 import { RuleLines } from "@/components/homepage/HomepageGrid";
 import { computeRules, layoutBottom, type BlockRules } from "@/lib/homepage/arrange";
-import { isSiteBlock, SITE_BLOCKS } from "@/lib/homepage/designs";
+import { hasSize, isPageBlock, isSiteBlock, pageBlockLabel, SITE_BLOCKS, type FieldOption, type PageKind } from "@/lib/homepage/designs";
+import { withMoreFields, type PageParts } from "@/components/site/PageBlockContent";
 import type { SiteData } from "@/components/site/SiteHeaderView";
 import { fitsText, heightWithPhoto } from "@/lib/homepage/fit";
 import { columnStep, drop, fitHeights, place, removeBlock, snapMove, snapResize, type Edge } from "@/lib/homepage/grid";
@@ -32,10 +33,14 @@ const minWidth = (b: HomepageBlock) => (b.type === "article" ? 2 : 1);
 /** Grid cells → px on the canvas. */
 const toPx = (p: GridPos) => ({ left: p.x * STEP, top: p.y * ROW_HEIGHT, width: p.w * STEP - GRID_GAP_X, height: p.h * ROW_HEIGHT });
 
+type PageFill = { kind: PageKind; parts: PageParts; fields: FieldOption[] };
+
 type Props = {
   blocks: HomepageBlock[];
   cards: CardMap;
   site: SiteData;
+  /** What fills the parts of an article, section… page. Null for the other designs. */
+  page: PageFill | null;
   /** Draw thin lines between stories, as the homepage does. */
   ruled: boolean;
   /** What to say on an empty page: a headline and what to do about it. */
@@ -60,7 +65,7 @@ type Drag = { id: string; edge: Edge | null; dx: number; dy: number; from: GridP
  * Where things land is decided in src/lib/homepage/grid.ts; this file only
  * draws it and listens to the mouse and keyboard.
  */
-export function BuilderCanvas({ blocks, cards, site, ruled, empty, selectedId, onSelect, onBlocksChange, onFit }: Props) {
+export function BuilderCanvas({ blocks, cards, site, page: pageFill, ruled, empty, selectedId, onSelect, onBlocksChange, onFit }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0); // 0 until measured in the browser
@@ -77,6 +82,7 @@ export function BuilderCanvas({ blocks, cards, site, ruled, empty, selectedId, o
   useEffect(() => () => cancelDrag.current?.(), []);
 
   const shown = drag?.preview ?? blocks;
+  const page = useMemo(() => pageFill && { ...pageFill, parts: withMoreFields(pageFill.parts, blocks) }, [pageFill, blocks]);
   const rules = useMemo(() => computeRules(shown), [shown]);
 
   // Keep blocks as tall as their content: exactly for text, at least for the
@@ -260,7 +266,7 @@ export function BuilderCanvas({ blocks, cards, site, ruled, empty, selectedId, o
                   data-block-id={b.id}
                   tabIndex={0}
                   role="group"
-                  aria-label={blockLabel(b, cards)}
+                  aria-label={blockLabel(b, cards, page)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && e.target === e.currentTarget) onSelect(b.id);
                   }}
@@ -284,6 +290,7 @@ export function BuilderCanvas({ blocks, cards, site, ruled, empty, selectedId, o
                     block={b}
                     cards={cards}
                     site={site}
+                    page={page}
                     rules={moving || !ruled ? NO_RULES : rules[b.id]}
                     selected={selected}
                     dragging={!!drag}
@@ -344,10 +351,11 @@ function measureRows(paper: HTMLElement): Record<string, number> {
 
 const NO_RULES: BlockRules = { left: false, top: false };
 
-function blockLabel(b: HomepageBlock, cards: CardMap) {
+function blockLabel(b: HomepageBlock, cards: CardMap, page: PageFill | null) {
   if (b.type === "article") return `Story: ${cards[b.articleId]?.title ?? "unavailable"}`;
   if (b.type === "divider") return "Divider";
   if (isSiteBlock(b)) return SITE_BLOCKS[b.type].label;
+  if (isPageBlock(b)) return pageBlockLabel(page?.kind ?? null, b, page?.fields);
   return `${b.type === "heading" ? "Heading" : "Text"}: ${b.text.slice(0, 60)}`;
 }
 
@@ -407,6 +415,7 @@ function GridBlock({
   block,
   cards,
   site,
+  page,
   rules,
   selected,
   dragging,
@@ -418,6 +427,7 @@ function GridBlock({
   block: HomepageBlock;
   cards: CardMap;
   site: SiteData;
+  page: PageFill | null;
   rules: BlockRules;
   selected: boolean;
   /** Something on the page is being dragged, so controls stay out of the way. */
@@ -482,8 +492,8 @@ function GridBlock({
           </>
         ) : (
           // Links and menus are for visitors. `inert` passes clicks through to the block itself.
-          <div className="h-full" inert={isSiteBlock(block)}>
-            <BlockContent block={block} cards={cards} site={site} editing />
+          <div className="h-full" inert={isSiteBlock(block) || isPageBlock(block)}>
+            <BlockContent block={block} cards={cards} site={site} {...page} editing />
           </div>
         )}
       </div>
@@ -493,7 +503,7 @@ function GridBlock({
         <>
           <ResizeHandles scale={scale} sidesOnly={fitsText(block, cards)} />
           <div ref={bar} className="absolute bottom-full z-20 mb-3 origin-bottom-left" style={{ ...counterScale, left: barLeft, width: "max-content", maxWidth: CANVAS_WIDTH * scale }}>
-            <ControlBar block={block} onChange={onChange} onRemove={onRemove} href={card?.href} />
+            <ControlBar name={isPageBlock(block) ? blockLabel(block, cards, page) : undefined} block={block} onChange={onChange} onRemove={onRemove} href={card?.href} />
           </div>
         </>
       )}
@@ -530,11 +540,14 @@ const seg = (active: boolean) =>
 
 /** Floating toolbar for the selected block. Only its ⠿ grip drags the block. */
 function ControlBar({
+  name,
   block,
   onChange,
   onRemove,
   href,
 }: {
+  /** What the block is, where that isn't obvious from looking at it. */
+  name?: string;
   block: HomepageBlock;
   onChange: (patch: Partial<HomepageBlock>) => void;
   onRemove: () => void;
@@ -545,6 +558,7 @@ function ControlBar({
       <span data-grip className="cursor-move rounded px-1.5 py-1 text-sm text-neutral-500 hover:bg-neutral-100" title="Drag to move">
         ⠿
       </span>
+      {name && <span className="text-xs font-semibold">{name}</span>}
 
       {block.type === "article" && (
         <>
@@ -605,7 +619,7 @@ function ControlBar({
         <span className="text-xs text-neutral-500">Type directly in the block to edit</span>
       )}
 
-      {(block.type === "logo" || block.type === "name") && (
+      {block.type !== "article" && hasSize(block) && "size" in block && (
         <Segmented label="Size" options={SIZES} value={block.size ?? "md"} onChange={(size) => onChange({ size })} />
       )}
       {block.type !== "article" && block.type !== "divider" && (

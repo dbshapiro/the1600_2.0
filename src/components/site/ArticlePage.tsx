@@ -13,6 +13,9 @@ import { MediaImage } from "@/components/site/MediaImage";
 import { dayOf } from "@/lib/articles/dates";
 import { editionTitle, formatDate } from "@/components/site/articles";
 import { articlePathFor } from "@/lib/urls";
+import { publishedPage } from "@/lib/homepage/server";
+import { articleParts } from "@/components/site/page-parts";
+import { PageDesign } from "@/components/site/PageDesign";
 
 /**
  * The article page, shared by every article URL:
@@ -75,6 +78,10 @@ export async function ArticlePage({ slug, editionSlug, requestedPath }: { slug: 
 
 /** Draws an article. Also used to read drafts (src/app/(site)/preview/article), so check who's asking before loading one. */
 export async function ArticleView({ article }: { article: ArticleWithRelations }) {
+  const kind = article.categories[0]?.category.type === "GAMES" ? "game" : "article";
+  const design = await publishedPage(kind, { kind: "article", itemId: article.id });
+  if (design) return <PageDesign as="article" blocks={design} parts={await articleParts(article)} />;
+
   const fields = await getFieldDefinitions();
   const shown = new Map(fields.map((f) => [f.key, f.showOnArticlePage]));
   const isShown = (key: string) => shown.get(key) ?? true;

@@ -1,4 +1,4 @@
-import { isDesignId } from "@/lib/homepage/designs";
+import { isDesignId, ownDesignId, ownerOf } from "@/lib/homepage/designs";
 import { createHash } from "crypto";
 import { createWriteStream } from "fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "fs/promises";
@@ -346,7 +346,14 @@ async function loadRows(tx: Prisma.TransactionClient, d: Data, ctx: { fresh: boo
     tally("review flag", true);
   }
 
+  /** One section's own design is filed under the section's id, which can be different on this site. */
+  const designId = (id: string) => {
+    const owner = ownerOf(id);
+    return owner?.kind === "section" ? ownDesignId("section", categoryIds.get(owner.itemId) ?? owner.itemId) : id;
+  };
+
   if (d.homepage) {
+    for (const r of d.homepage.snapshots) if (typeof r.design === "string") r.design = designId(r.design); // older exports don't have it
     await merge("homepage snapshot", d.homepage.snapshots,
       (r) => tx.homepageSnapshot.findUnique({ where: { id: r.id } }),
       (r) => tx.homepageSnapshot.create({ data: r as unknown as Prisma.HomepageSnapshotCreateInput }));
@@ -379,18 +386,18 @@ async function loadRows(tx: Prisma.TransactionClient, d: Data, ctx: { fresh: boo
       const site = { ...safe, logoId: image(d.site.logoId) } as Prisma.SiteSettingsUncheckedUpdateInput;
       await tx.siteSettings.upsert({ where: { id: "site" }, update: site, create: { ...(site as object), id: "site" } });
     }
-    // `designs` (the header and footer) isn't in backups made before 2027.
+    // `designs` (everything but the homepage) isn't in backups made before 2027.
     const designs = (d.homepage.designs ?? []).filter((r) => isDesignId(r.id) && r.id !== "home");
     for (const row of [...(d.homepage.layout ? [{ ...d.homepage.layout, id: "home" }] : []), ...designs]) {
       const layout = without(row, "id");
-      const id = str(row.id);
+      const id = designId(str(row.id));
       await tx.homepageLayout.upsert({
         where: { id },
         update: layout as unknown as Prisma.HomepageLayoutUpdateInput,
         create: { ...layout, id } as unknown as Prisma.HomepageLayoutCreateInput,
       });
     }
-    notes.push("This site is new, so it also takes on the backup's name, colors, fonts, logo, header, footer and front page.");
+    notes.push("This site is new, so it also takes on the backup's name, colors, fonts, logo, header, footer, front page and page designs.");
     const extra = await tx.category.findMany({ where: { id: { notIn: [...categoryIds.values()] } }, select: { name: true } });
     if (extra.length) notes.push(`These starter sections weren't in the archive. Delete them in Admin → Categories if you don't want them: ${extra.map((c) => c.name).join(", ")}.`);
   } else if (d.homepage) {

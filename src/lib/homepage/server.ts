@@ -2,10 +2,10 @@ import "server-only";
 import { cache } from "react";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "../db";
-import { articleSummary, type ArticleSummary } from "../queries";
+import { articleSummary, getFieldDefinitions, type ArticleSummary } from "../queries";
 import { autoArrange, frontPageOrder } from "./arrange";
 import { fitByEstimate } from "./fit";
-import { starterBlocks, type DesignId } from "./designs";
+import { ownDesignId, ownerOf, pageKindOf, starterBlocks, type DesignId, type OwnKind, type PageKind } from "./designs";
 import { closeGaps } from "./grid";
 import { sanitizeLayout } from "./schema";
 import type { CardArticle, CardMap, HomepageBlock, HomepageLayoutData } from "./types";
@@ -115,7 +115,37 @@ export async function getPublicHomepage(): Promise<ResolvedLayout> {
 export async function getDraft(design: DesignId): Promise<HomepageLayoutData> {
   const row = await db.homepageLayout.findUnique({ where: { id: design } });
   if (row || design === "home") return sanitizeLayout(row?.draft);
-  return { blocks: starterBlocks(design, { hasTagline: !!(await getSiteSettings()).tagline }) };
+  let start = design;
+  const owner = ownerOf(design);
+  if (owner) {
+    // A page's own design starts as what visitors see there now: the shared design, if there is one.
+    start = owner.kind === "article" && (await isGame(owner.itemId)) ? "game" : owner.kind;
+    const shared = await publishedPage(start as PageKind);
+    if (shared) return { blocks: shared };
+  }
+  const [settings, fields] = await Promise.all([getSiteSettings(), pageKindOf(start) ? getFieldDefinitions() : []]);
+  return {
+    blocks: starterBlocks(start, {
+      hasTagline: !!settings.tagline,
+      fields: fields.filter((f) => f.showOnArticlePage).map((f) => f.key),
+    }),
+  };
+}
+
+async function isGame(articleId: string) {
+  const a = await db.article.findUnique({ where: { id: articleId }, select: articleSummary.include });
+  return a?.categories[0]?.category.type === "GAMES";
+}
+
+/**
+ * The published design for a page, or null for the original. One made for just
+ * this article or section comes first, then the one all of them share.
+ */
+export async function publishedPage(kind: PageKind, own?: { kind: OwnKind; itemId: string }): Promise<HomepageBlock[] | null> {
+  const ids = [...(own ? [ownDesignId(own.kind, own.itemId)] : []), kind];
+  const rows = await db.homepageLayout.findMany({ where: { id: { in: ids }, publishedAt: { not: null } } });
+  const row = ids.map((id) => rows.find((r) => r.id === id)).find(Boolean);
+  return row ? sanitizeLayout(row.published).blocks : null;
 }
 
 /**

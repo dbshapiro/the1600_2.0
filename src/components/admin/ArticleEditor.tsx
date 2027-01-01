@@ -1,4 +1,5 @@
 "use client";
+import { ownDesignId } from "@/lib/homepage/designs";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -332,6 +333,12 @@ export function ArticleEditor({
             {published && a.id && (
               <a href={publicUrl} target="_blank" className="block text-sm text-blue-700 hover:underline">
                 View on site ↗
+              </a>
+            )}
+            {a.id && (
+              // In a new tab, so unsaved changes here aren't lost.
+              <a href={`/admin/homepage?design=${ownDesignId("article", a.id)}`} target="_blank" className="block text-sm text-blue-700 hover:underline">
+                Design this page ↗
               </a>
             )}
             <p className="text-xs text-neutral-500">

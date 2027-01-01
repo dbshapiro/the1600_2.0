@@ -81,7 +81,34 @@ export type SiteBlock = {
   size?: CardSize;
 } & GridPos;
 
-export type HomepageBlock = ArticleBlock | HeadingBlock | DividerBlock | TextBlock | SiteBlock;
+/** Parts of an article, game, section, edition, writer or "not found" page. Which page has which is in designs.ts. */
+export type PageBlockType =
+  | "pageKicker"
+  | "pageTitle"
+  | "pageSummary"
+  | "pagePicture"
+  | "pageByline"
+  | "pageEdition"
+  | "pageBody"
+  | "pageCitations"
+  | "pageEmbed"
+  | "pageField"
+  | "pageMoreFields"
+  | "pageSubsections"
+  | "pageCount"
+  | "pageList"
+  | "pageHomeLink";
+export type PageBlock = {
+  id: string;
+  type: PageBlockType;
+  align?: Align;
+  /** For the title and the summary. */
+  size?: CardSize;
+  /** For "pageField": the key of the custom article field it shows. */
+  field?: string;
+} & GridPos;
+
+export type HomepageBlock = ArticleBlock | HeadingBlock | DividerBlock | TextBlock | SiteBlock | PageBlock;
 
 export type HomepageLayoutData = { blocks: HomepageBlock[] };
 

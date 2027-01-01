@@ -6,6 +6,9 @@ import { ArticleList } from "@/components/site/ArticleListItem";
 import { MediaImage } from "@/components/site/MediaImage";
 import { Pagination } from "@/components/site/Pagination";
 import { listArticles, parsePage } from "@/components/site/articles";
+import { PageDesign } from "@/components/site/PageDesign";
+import { writerParts } from "@/components/site/page-parts";
+import { publishedPage } from "@/lib/homepage/server";
 
 export const revalidate = 300;
 
@@ -33,6 +36,8 @@ export default async function WriterPage({ params, searchParams }: Props) {
   if (!writer) notFound();
 
   const page = parsePage((await searchParams).page);
+  const blocks = await publishedPage("writer");
+  if (blocks) return <PageDesign blocks={blocks} parts={await writerParts(writer, page)} />;
   const { articles, pageCount, total } = await listArticles({ writers: { some: { writerId: writer.id } } }, page);
 
   return (

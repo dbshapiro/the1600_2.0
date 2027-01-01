@@ -8,7 +8,9 @@ import { SiteHeaderView } from "@/components/site/SiteHeaderView";
 import { SiteShell } from "@/components/site/SiteShell";
 import { getAdminOrNull } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { designInfo, isDesignId } from "@/lib/homepage/designs";
+import { PageDesign } from "@/components/site/PageDesign";
+import { pageSample } from "@/components/site/page-sample";
+import { designInfo, isDesignId, pageKindOf, roleForDesign } from "@/lib/homepage/designs";
 import { getDraft, publishedDesign } from "@/lib/homepage/server";
 import { sanitizeLayout } from "@/lib/homepage/schema";
 import { getSiteSettings, themeCss } from "@/lib/settings";
@@ -16,7 +18,7 @@ import { getSiteSettings, themeCss } from "@/lib/settings";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Design preview", robots: { index: false, follow: false } };
 
-/** The site with the DRAFT header or footer, or a snapshot of one (?snapshot=ID). Outside (site), whose layout adds the published ones. */
+/** The site with the DRAFT of a header, footer or page design, or a snapshot of one (?snapshot=ID). Outside (site), whose layout adds the published ones. */
 export default async function DesignPreview({
   params,
   searchParams,
@@ -24,19 +26,21 @@ export default async function DesignPreview({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ snapshot?: string }>;
 }) {
-  if (!(await getAdminOrNull("SITE_EDIT"))) notFound();
   const { id } = await params;
+  if (!(await getAdminOrNull(roleForDesign(id)))) notFound();
   if (!isDesignId(id) || id === "home") notFound();
   const { snapshot: snapshotId } = await searchParams;
   const snapshot = snapshotId ? await db.homepageSnapshot.findUnique({ where: { id: snapshotId, design: id } }) : null;
   if (snapshotId && !snapshot) notFound();
-  const [settings, data, draft, header, footer] = await Promise.all([
+  const [settings, data, draft, header, footer, sample] = await Promise.all([
     getSiteSettings(),
     getHeaderData(),
     snapshot ? sanitizeLayout(snapshot.layout) : getDraft(id),
     publishedDesign("header"),
     publishedDesign("footer"),
+    pageSample(id),
   ]);
+  if (pageKindOf(id) && !sample) notFound();
   return (
     <>
       <SiteFonts settings={settings} />
@@ -52,7 +56,11 @@ export default async function DesignPreview({
         header={<SiteHeaderView settings={settings} {...data} blocks={id === "header" ? draft.blocks : header} />}
         footer={<SiteFooterView settings={settings} {...data} blocks={id === "footer" ? draft.blocks : footer} />}
       >
-        <PublicHomepage />
+        {sample ? (
+          <PageDesign as={sample.kind === "article" || sample.kind === "game" ? "article" : "div"} blocks={draft.blocks} parts={sample.parts} />
+        ) : (
+          <PublicHomepage />
+        )}
       </SiteShell>
     </>
   );

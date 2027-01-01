@@ -317,6 +317,8 @@ export function HomepageBuilder({
 
   const nothing = blocks.length === 0;
   // Each item's `id` gives it its keyboard shortcut (see src/lib/shortcuts/list.ts).
+  // Clear is in the File menu and is also a button beside Publish.
+  const clearItem: MenuItem = { id: "homepage.clear", label: "Clear homepage…", disabled: nothing || !!busy, onSelect: () => openPanel("clear") };
   const menus: Menu[] = [
     {
       label: "File",
@@ -332,7 +334,7 @@ export function HomepageBuilder({
         { id: "homepage.exportJpg", label: "Export as JPG", disabled: nothing || !!busy, onSelect: () => exportAs("jpg") },
         "separator",
         { id: "homepage.discard", label: "Discard changes…", disabled: !dirty || !!busy, onSelect: () => openPanel("discard") },
-        { id: "homepage.clear", label: "Clear homepage…", disabled: nothing || !!busy, onSelect: () => openPanel("clear") },
+        clearItem,
       ],
     },
     {
@@ -359,6 +361,7 @@ export function HomepageBuilder({
   ];
   const publishItem: MenuItem = { id: "homepage.publish", label: "Publish", disabled: !!busy, onSelect: () => openPanel("publish") };
   const publishKeys = keysFor("homepage.publish");
+  const clearKeys = keysFor("homepage.clear");
   // In a narrow window the editor is hidden, so its keys shouldn't change a page nobody can see.
   const isShown = () => !!toolbar.current?.offsetParent;
   useShortcuts(itemHandlers([...menus.flatMap((m) => m.items), publishItem], isShown));
@@ -399,15 +402,26 @@ export function HomepageBuilder({
         <div ref={toolbar} className="sticky top-0 z-40 rounded-lg border bg-white/95 p-1.5 shadow-sm backdrop-blur">
           <div className="flex items-center justify-between">
             <MenuBar label="Homepage menu" menus={menus} />
-            <button
-              type="button"
-              className={primary}
-              title={publishKeys || undefined}
-              disabled={!!busy}
-              onClick={() => (panel === "publish" ? setPanel(null) : openPanel("publish"))}
-            >
-              {busy === "publish" ? "Publishing…" : "Publish"}
-            </button>
+            <div className="flex gap-4">
+              <button
+                type="button"
+                className={btn}
+                title={clearKeys || undefined}
+                disabled={clearItem.disabled}
+                onClick={() => (panel === "clear" ? setPanel(null) : openPanel("clear"))}
+              >
+                Clear homepage
+              </button>
+              <button
+                type="button"
+                className={primary}
+                title={publishKeys || undefined}
+                disabled={!!busy}
+                onClick={() => (panel === "publish" ? setPanel(null) : openPanel("publish"))}
+              >
+                {busy === "publish" ? "Publishing…" : "Publish"}
+              </button>
+            </div>
           </div>
 
           {panel && (

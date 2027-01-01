@@ -43,3 +43,10 @@ export function getNavCategories() {
 export function getFieldDefinitions() {
   return db.fieldDefinition.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] });
 }
+
+/** Articles in a category or any of its subcategories. Use it as, or inside, a `where` for articles. */
+export function inCategory(categoryId: string) {
+  return {
+    categories: { some: { OR: [{ categoryId }, { category: { parentId: categoryId } }] } },
+  } satisfies Prisma.ArticleWhereInput;
+}

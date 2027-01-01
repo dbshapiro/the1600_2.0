@@ -114,6 +114,7 @@ Key folders:
 | `DATABASE_URL` | yes | PostgreSQL connection string |
 | `SESSION_SECRET` | yes (auto in Docker) | signs admin login cookies; 32+ random characters |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | for first run | first admin account, created by `npm run db:seed` |
+| `SITE_URL`, `GOOGLE_*`, `PASSWORD_LOGIN` | no | sign in with school Google accounts: see [docs/GOOGLE-SIGN-IN.md](docs/GOOGLE-SIGN-IN.md) |
 | `AI_PROVIDER` | no | `gemini`, `anthropic`, `openai`, `local` or `none` — fallback if nothing is chosen in Admin → AI settings |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | no | Gemini fallback settings |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | no | Claude fallback settings |

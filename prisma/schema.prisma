@@ -13,11 +13,23 @@ datasource db {
 
 // ---------- Admin users ----------
 
+enum UserAccess {
+  GROUP // in the school's Google Group; IT adds and removes people there
+  INVITE // invited in Admin → People
+}
+
 model User {
   id           String   @id @default(cuid())
   email        String   @unique
   name         String
-  passwordHash String
+  passwordHash String? // only the backup password login has one
+  // Why this person may sign in with Google. Empty: they may not (password only).
+  access       UserAccess?
+  googleSub    String?     @unique // Google's permanent id for them; an email address can be given to someone else
+  invitedById  String?
+  invitedBy    User?       @relation("Invites", fields: [invitedById], references: [id], onDelete: SetNull)
+  invited      User[]      @relation("Invites")
+  lastSignInAt DateTime?
   // Keyboard shortcuts this person changed: { "homepage.save": "mod+e" }. See src/lib/shortcuts.
   shortcuts    Json     @default("{}")
   createdAt    DateTime @default(now())

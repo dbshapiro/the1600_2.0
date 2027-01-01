@@ -13,6 +13,7 @@ import {
 import { slugify } from "@/lib/slug";
 import { SortableRow, useDragSensors } from "./SortableRow";
 import { ConfirmButton } from "./ConfirmButton";
+import { DownloadIcon, OutdentIcon, PencilIcon, Tip, TrashIcon, iconBtnDanger, iconBtnNeutral } from "./icons";
 import { MergeBar } from "./MergeBar";
 import { MergeDialog } from "./MergeDialog";
 import { Flash, btnPrimary, btnSecondary, card, inputCls } from "./ui";
@@ -34,7 +35,7 @@ type Msg = { ok: boolean; text: string } | null;
  * Two-level category tree. Order is kept as one flat array; siblings' relative
  * order in that array is their display order. Dragging a row onto a row with a
  * different parent moves it under that parent (nest / un-nest by drag); the
- * "Parent" select in the edit form and the ← button do the same explicitly.
+ * "Parent" select in the edit form and the "Move to top level" button do the same explicitly.
  */
 export function CategoryTree({ initial }: { initial: CategoryNode[] }) {
   const router = useRouter();
@@ -210,20 +211,26 @@ function CategoryRow({
         <a href={`/admin/articles?category=${node.id}`} className="text-xs text-neutral-500 hover:underline">
           {node.count} article{node.count === 1 ? "" : "s"}
         </a>
-        <span className="ml-auto flex flex-wrap items-center gap-3">
+        {/* Kept to the right, so the icons line up down the list even on rows without the first one. */}
+        <span className="ml-auto flex flex-wrap items-center justify-end gap-1">
           {onMakeTopLevel && (
-            <button type="button" onClick={onMakeTopLevel} className="text-neutral-600 hover:underline" title="Make top-level">
-              ← Top level
+            <button type="button" onClick={onMakeTopLevel} aria-label={`Move ${node.name} to top level`} className={iconBtnNeutral}>
+              <OutdentIcon />
+              <Tip>Move to top level</Tip>
             </button>
           )}
-          <Link href={`/admin/export?category=${node.id}`} className="text-blue-700 hover:underline">
-            Export
+          <Link href={`/admin/export?category=${node.id}`} aria-label={`Export ${node.name}`} className={iconBtnNeutral}>
+            <DownloadIcon />
+            <Tip>Export</Tip>
           </Link>
-          <button type="button" onClick={() => setEditing(!editing)} className="text-blue-700 hover:underline">
-            Edit
+          <button type="button" onClick={() => setEditing(!editing)} aria-label={`Edit ${node.name}`} className={iconBtnNeutral}>
+            <PencilIcon />
+            <Tip>Edit</Tip>
           </button>
           <ConfirmButton
             pending={pending}
+            label={`Delete ${node.name}`}
+            className={iconBtnDanger}
             question={
               <>
                 Delete “{node.name}”? {node.count} article{node.count === 1 ? "" : "s"} will lose this category
@@ -232,7 +239,8 @@ function CategoryRow({
             }
             onConfirm={() => start(async () => onDone(await deleteCategoryAction(node.id)))}
           >
-            Delete
+            <TrashIcon />
+            <Tip>Delete</Tip>
           </ConfirmButton>
         </span>
       </div>

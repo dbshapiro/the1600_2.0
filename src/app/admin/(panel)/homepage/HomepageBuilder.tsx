@@ -23,14 +23,15 @@ import {
   restoreSnapshot,
   saveDraft,
 } from "./actions";
-import { EditionPanel, SnapshotNamePanel, type EditionOption } from "./AddPanels";
+import { AddManyPanel, type CategoryOption, type EditionOption } from "./AddManyPanel";
+import { SnapshotNamePanel } from "./AddPanels";
 import { ArticlePicker } from "./ArticlePicker";
 import { BuilderCanvas } from "./BuilderCanvas";
 import type { ExportFormat } from "./export-image";
 import { SnapshotsPanel } from "./SnapshotsPanel";
 import type { SnapshotSummary } from "./snapshots";
 
-type Panel = "edition" | "article" | "snapshot" | "snapshots" | "clear" | "discard" | "publish" | null;
+type Panel = "edition" | "category" | "article" | "snapshot" | "snapshots" | "clear" | "discard" | "publish" | null;
 type Status = { kind: "ok" | "error"; text: string } | null;
 
 const serialize = (blocks: HomepageBlock[]) => JSON.stringify({ blocks });
@@ -42,6 +43,7 @@ export function HomepageBuilder({
   initialCards,
   initialSnapshots,
   editions,
+  categories,
   publishedAt: initialPublishedAt,
   draftIsLive,
 }: {
@@ -49,6 +51,7 @@ export function HomepageBuilder({
   initialCards: CardMap;
   initialSnapshots: SnapshotSummary[];
   editions: EditionOption[];
+  categories: CategoryOption[];
   publishedAt: string | null;
   draftIsLive: boolean;
 }) {
@@ -156,18 +159,13 @@ export function HomepageBuilder({
     scrollTo.current = newBlocks[0]?.id ?? null;
   }
 
-  function addFromEdition(list: CardArticle[], mode: "append" | "replace", skipExisting: boolean) {
+  /** From "Add all articles from…", which has already left out any stories to skip. */
+  function addMany(list: CardArticle[], replace: boolean) {
     mergeCards(list);
-    const replace = mode === "replace";
-    const chosen = replace || !skipExisting ? list : list.filter((c) => !onPage.has(c.id));
-    if (chosen.length === 0) {
-      setStatus({ kind: "error", text: "Every story in that edition is already on the page." });
-      return;
-    }
-    const items = frontPageOrder(chosen.map((c) => ({ articleId: c.id, hasImage: !!c.image })));
+    const items = frontPageOrder(list.map((c) => ({ articleId: c.id, hasImage: !!c.image })));
     addBlocks(autoArrange(items, replace ? 0 : layoutBottom(blocks)), { replace });
     setPanel(null);
-    setStatus({ kind: "ok", text: `Added ${chosen.length} stories. Drag and resize to taste, then Save draft.` });
+    setStatus({ kind: "ok", text: `Added ${list.length} ${list.length === 1 ? "story" : "stories"}. Drag and resize to taste, then Save draft.` });
   }
 
   /** One story gets a small card, ready to drag into place. Several are arranged like a front page. */
@@ -342,6 +340,7 @@ export function HomepageBuilder({
       items: [
         { id: "homepage.addArticle", label: "Add article…", onSelect: () => openPanel("article") },
         { id: "homepage.addEdition", label: "Add all articles from edition…", onSelect: () => openPanel("edition") },
+        { id: "homepage.addCategory", label: "Add all articles from category…", onSelect: () => openPanel("category") },
       ],
     },
     {
@@ -430,11 +429,15 @@ export function HomepageBuilder({
               >
                 ✕
               </button>
-              {panel === "edition" && (
-                <EditionPanel
+              {(panel === "edition" || panel === "category") && (
+                <AddManyPanel
+                  key={panel} // a fresh box when switching between the two menu items
+                  startWith={panel}
                   editions={editions}
-                  hasBlocks={blocks.length > 0}
-                  onAdd={addFromEdition}
+                  categories={categories}
+                  blockCount={blocks.length}
+                  onPage={onPage}
+                  onAdd={addMany}
                   onClose={() => setPanel(null)}
                 />
               )}

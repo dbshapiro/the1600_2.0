@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { SiteFonts } from "@/components/site/SiteFonts";
 import { getSiteSettings, themeCss } from "@/lib/settings";
 import { sanitizeLayout } from "@/lib/homepage/schema";
+import { categoryOptions } from "@/lib/articles/options";
 import { articleIdsOf, getLayoutRow, loadCards } from "@/lib/homepage/server";
 import { listSnapshots } from "./snapshots";
 import { HomepageBuilder } from "./HomepageBuilder";
@@ -12,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 export default async function HomepageBuilderPage() {
   await requireAdmin();
-  const [row, settings, snapshots, editions] = await Promise.all([
+  const [row, settings, snapshots, editions, categories] = await Promise.all([
     getLayoutRow(),
     getSiteSettings(),
     listSnapshots(),
@@ -24,6 +25,7 @@ export default async function HomepageBuilderPage() {
         _count: { select: { articles: { where: { status: "PUBLISHED" } } } },
       },
     }),
+    categoryOptions(),
   ]);
   const draft = sanitizeLayout(row.draft);
   const cards = await loadCards(articleIdsOf(draft.blocks));
@@ -42,6 +44,7 @@ export default async function HomepageBuilderPage() {
         initialCards={cards}
         initialSnapshots={snapshots}
         editions={editions.map((e) => ({ id: e.id, label: e.label, count: e._count.articles }))}
+        categories={categories.map((c) => ({ id: c.id, name: c.name, parentId: c.parentId }))}
         publishedAt={row.publishedAt?.toISOString() ?? null}
         draftIsLive={draftIsLive}
       />

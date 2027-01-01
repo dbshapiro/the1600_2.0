@@ -12,6 +12,7 @@ export function ConfirmButton({
   confirmLabel = "Yes, delete",
   disabled,
   pending,
+  label,
   className = "text-sm text-red-600 hover:underline",
 }: {
   onConfirm: () => void;
@@ -20,12 +21,20 @@ export function ConfirmButton({
   confirmLabel?: string;
   disabled?: boolean;
   pending?: boolean;
+  /** The accessible name, for when `children` is only an icon. */
+  label?: string;
   className?: string;
 }) {
   const [asking, setAsking] = useState(false);
   if (!asking) {
     return (
-      <button type="button" disabled={disabled || pending} onClick={() => setAsking(true)} className={`${className} disabled:opacity-50`}>
+      <button
+        type="button"
+        aria-label={pending ? undefined : label} // while pending, the text is its name
+        disabled={disabled || pending}
+        onClick={() => setAsking(true)}
+        className={`${className} disabled:opacity-50`}
+      >
         {pending ? "Working…" : children}
       </button>
     );

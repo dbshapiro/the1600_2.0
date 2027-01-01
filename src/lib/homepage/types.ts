@@ -9,7 +9,7 @@ export const GRID_COLUMNS = 12;
 export const ROW_HEIGHT = 40; // px per grid row unit
 /** Tallest a single block may be, in rows. */
 export const MAX_BLOCK_ROWS = 200;
-/** Most blocks a page may have. One with more can't be saved. */
+/** Most blocks one layout can hold; a bigger one can't be saved. */
 export const MAX_BLOCKS = 500;
 
 /**

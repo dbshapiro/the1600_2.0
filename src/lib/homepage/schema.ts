@@ -8,6 +8,7 @@ import { GRID_COLUMNS, MAX_BLOCK_ROWS, MAX_BLOCKS, type HomepageBlock, type Home
  * the database.
  */
 
+// Kept in types.ts so the editor can use it without loading zod in the browser.
 export { MAX_BLOCKS };
 
 const blockId = z

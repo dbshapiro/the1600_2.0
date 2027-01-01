@@ -331,6 +331,8 @@ export function HomepageBuilder({
 
   const nothing = blocks.length === 0;
   // Each item's `id` gives it its keyboard shortcut (see src/lib/shortcuts/list.ts).
+  // Clear is in the File menu and is also a button beside Publish.
+  const clearItem: MenuItem = { id: "homepage.clear", label: "Clear homepage…", disabled: nothing || !!busy, onSelect: () => openPanel("clear") };
   const menus: Menu[] = [
     {
       label: "File",
@@ -346,7 +348,7 @@ export function HomepageBuilder({
         { id: "homepage.exportJpg", label: "Export as JPG", disabled: nothing || !!busy, onSelect: () => exportAs("jpg") },
         "separator",
         { id: "homepage.discard", label: "Discard changes…", disabled: !dirty || !!busy, onSelect: () => openPanel("discard") },
-        { id: "homepage.clear", label: "Clear homepage…", disabled: nothing || !!busy, onSelect: () => openPanel("clear") },
+        clearItem,
       ],
     },
     {
@@ -373,6 +375,7 @@ export function HomepageBuilder({
   ];
   const publishItem: MenuItem = { id: "homepage.publish", label: "Publish", disabled: !!busy, onSelect: () => openPanel("publish") };
   const publishKeys = keysFor("homepage.publish");
+  const clearKeys = keysFor("homepage.clear");
   // In a narrow window the editor is hidden, so its keys shouldn't change a page nobody can see.
   const isShown = () => !!toolbar.current?.offsetParent;
   // Over a pop-out, only the keys that open another one work. The rest would change or save a page that's out of reach.
@@ -418,16 +421,27 @@ export function HomepageBuilder({
         <div ref={toolbar} className="sticky top-0 z-40 rounded-lg border bg-white/95 p-1.5 shadow-sm backdrop-blur">
           <div className="flex items-center justify-between">
             <MenuBar label="Homepage menu" menus={menus} />
-            <button
-              type="button"
-              className="rounded bg-neutral-900 px-3 py-1.5 text-sm text-white hover:bg-neutral-700 disabled:opacity-50"
-              title={publishKeys || undefined}
-              // Not while a pop-out is busy: it's out of reach then, and couldn't be given focus back.
-              disabled={!!busy && !panelBusy}
-              onClick={() => openPanel("publish")}
-            >
-              Publish
-            </button>
+            <div className="flex gap-4">
+              <button
+                type="button"
+                className="rounded border border-neutral-300 bg-white px-3 py-1.5 text-sm hover:bg-neutral-50 disabled:opacity-50"
+                title={clearKeys || undefined}
+                disabled={clearItem.disabled}
+                onClick={() => openPanel("clear")}
+              >
+                Clear homepage
+              </button>
+              <button
+                type="button"
+                className="rounded bg-neutral-900 px-3 py-1.5 text-sm text-white hover:bg-neutral-700 disabled:opacity-50"
+                title={publishKeys || undefined}
+                // Not while a pop-out is busy: it's out of reach then, and couldn't be given focus back.
+                disabled={!!busy && !panelBusy}
+                onClick={() => openPanel("publish")}
+              >
+                Publish
+              </button>
+            </div>
           </div>
 
           {(busy === "save" || busy === "export") && (

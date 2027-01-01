@@ -60,7 +60,7 @@ admin. A folder under `src/app` is a web address, and its `page.tsx` is the page
 | Homepage grid | `src/lib/homepage/`, `src/components/homepage/` |
 | Keyboard shortcuts | `src/lib/shortcuts/list.ts` (add one there), `src/components/admin/Shortcuts.tsx` |
 | Who can sign in | `src/lib/people.ts`, `src/lib/google/`; setup in [GOOGLE-SIGN-IN.md](GOOGLE-SIGN-IN.md) |
-| What each role can do | `src/lib/roles.ts`. Every admin page and action calls `requireAdmin()`, which means “Edit only” or above; pass a role to ask for another |
+| What each role can do | `src/lib/roles.ts`. Every admin page and action calls `requireAdmin()`, which means “Edit” or above; pass a role to ask for another |
 | Fonts | `src/lib/fonts/`, `public/fonts/`, `scripts/update-fonts.ts` |
 | Export, backup, restore | `src/lib/export/`, `scripts/` |
 

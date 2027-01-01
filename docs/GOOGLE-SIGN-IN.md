@@ -16,7 +16,7 @@ What someone can do depends on their role, from most to least powerful:
 |---|---|
 | **Quettaadmin** | own the site: everything below, change anyone's role, remove anyone who was invited, and edit the AI settings |
 | **Edit and sharing** | edit the whole site and invite people, with this role or a lower one; change or remove only the people they invited |
-| **Edit only** | edit and publish everything, but not invite anyone |
+| **Edit** | edit and publish everything, but not invite anyone |
 | **View unpublished drafts only** | read unpublished articles and nothing else |
 
 - The `ADMIN_EMAIL` password login starts as a quettaadmin.

@@ -6,6 +6,8 @@
  * server-only imports.
  */
 import type { Colors } from "./colors";
+import type { Mark } from "./rich";
+import type { TextStyle } from "./text-style";
 
 export const GRID_COLUMNS = 12;
 export const ROW_HEIGHT = 40; // px per grid row unit
@@ -15,6 +17,9 @@ export const MAX_BLOCK_ROWS = 200;
 export const MAX_BLOCKS = 500;
 /** Longest a built-in part's own words can be, such as the tagline's. */
 export const MAX_WORDS = 1000;
+/** Longest a heading and a text block can be. */
+export const MAX_HEADING = 200;
+export const MAX_TEXT = 5000;
 
 /**
  * Gap between grid items in px: [horizontal, vertical]. Vertical is 0 because
@@ -36,7 +41,7 @@ export const CANVAS_WIDTH = 1120;
 
 export type GridPos = { x: number; y: number; w: number; h: number };
 /** What every block has. */
-type BlockBase = GridPos & { colors?: Colors };
+type BlockBase = GridPos & { colors?: Colors; textStyle?: TextStyle };
 
 export type ArticleCardShow = {
   title: boolean;
@@ -75,7 +80,14 @@ export type DividerStyle = "thin" | "thick" | "double";
 
 export type DividerBlock = { id: string; type: "divider"; style?: DividerStyle } & BlockBase;
 
-export type TextBlock = { id: string; type: "text"; text: string; align?: Align } & BlockBase;
+export type TextBlock = {
+  id: string;
+  type: "text";
+  text: string;
+  /** Which of its words are bold, links… */
+  marks?: Mark[];
+  align?: Align;
+} & BlockBase;
 
 /** Parts of the site itself, for the header and footer. What each shows is in SiteBlockContent. */
 export type SiteBlockType = "logo" | "name" | "tagline" | "edition" | "menu" | "sections" | "footerText" | "adminLink";

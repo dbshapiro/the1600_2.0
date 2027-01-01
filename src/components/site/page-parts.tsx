@@ -29,7 +29,7 @@ const small = "font-ui text-xs tracking-[0.1em] text-muted uppercase";
 const title = (text: string) => <PageText type="pageTitle">{text}</PageText>;
 const summary = (text: string) => text.trim() && <PageText type="pageSummary">{text}</PageText>;
 const count = (n: number) => (
-  <p className={small}>
+  <p data-own className={small}>
     {n} {n === 1 ? "article" : "articles"}
   </p>
 );
@@ -62,14 +62,14 @@ export async function articleParts(article: ArticleWithRelations): Promise<PageP
     pageTitle: shows("title") && title(article.title),
     pageSummary: shows("subtitle") && summary(article.subtitle),
     pageByline: shows("writers") && (article.writers.length > 0 || date) && (
-      <p className="font-ui text-sm text-muted">
+      <p data-own className="font-ui text-sm text-muted">
         <Byline writers={article.writers} />
         {article.writers.length > 0 && date && <span aria-hidden> · </span>}
         {date && <time dateTime={date}>{formatDate(date)}</time>}
       </p>
     ),
     pageEdition: shows("edition") && article.edition && (
-      <p className={small}>
+      <p data-own className={small}>
         <Link href={`/edition/${article.edition.slug}`} className="hover:text-accent hover:underline">
           {editionTitle(article.edition.label)}
         </Link>
@@ -87,11 +87,11 @@ export async function articleParts(article: ArticleWithRelations): Promise<PageP
         )}
       </figure>
     ),
-    pageBody: shows("body") && !isEmptyHtml(body) && <div className="prose-article" dangerouslySetInnerHTML={{ __html: body }} />,
+    pageBody: shows("body") && !isEmptyHtml(body) && <div data-own className="prose-article" dangerouslySetInnerHTML={{ __html: body }} />,
     pageCitations: shows("citations") && !isEmptyHtml(citations) && (
       <section className="border-t border-rule pt-6">
         <h2 className="mb-3 font-ui text-xs font-semibold tracking-[0.14em] text-primary uppercase">Citations</h2>
-        <div className="prose-article prose-citations" dangerouslySetInnerHTML={{ __html: citations }} />
+        <div data-own className="prose-article prose-citations" dangerouslySetInnerHTML={{ __html: citations }} />
       </section>
     ),
     pageEmbed: shows("embedHtml") && article.embedHtml.trim() && <GameEmbed html={article.embedHtml} title={article.title} />,
@@ -107,7 +107,7 @@ export async function sectionParts(section: SectionWithFamily, page: number): Pr
   const { articles, pageCount, total } = await sectionArticles(section.id, page);
   return {
     pageKicker: section.parent && (
-      <Link href={`/category/${section.parent.slug}`} className={`${kickerClass} hover:underline`}>
+      <Link href={`/category/${section.parent.slug}`} data-own className={`${kickerClass} hover:underline`}>
         {section.parent.name}
       </Link>
     ),
@@ -119,6 +119,7 @@ export async function sectionParts(section: SectionWithFamily, page: number): Pr
           <li key={c.id} className="inline-block">
             <Link
               href={`/category/${c.slug}`}
+              data-own
               className="inline-block rounded-full border border-rule px-3 py-1 font-ui text-xs font-semibold tracking-[0.08em] text-primary uppercase hover:border-accent hover:text-accent"
             >
               {c.name}

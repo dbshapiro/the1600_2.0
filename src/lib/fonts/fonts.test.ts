@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ rows: [] as { family: string }[], stored: new Set<string>(), uses: 0 }));
+const h = vi.hoisted(() => ({ rows: [] as { family: string }[], stored: new Set<string>(), uses: 0, designs: [] as { id: string; draft: unknown; published: unknown }[] }));
 vi.mock("@/lib/db", () => {
   const db: Record<string, unknown> = {
     font: {
@@ -12,6 +12,7 @@ vi.mock("@/lib/db", () => {
     },
     siteSettings: { count: async () => h.uses },
     theme: { findMany: async () => (h.uses ? [{ name: "Navy" }] : []) },
+    homepageLayout: { findMany: async () => h.designs },
     $executeRaw: async () => 0,
   };
   // Run one at a time, as the real lock makes them.
@@ -138,6 +139,11 @@ describe("adding and removing", () => {
     expect(await saveWithFonts(look, async () => "saved")).toBe("saved");
     h.uses = 1;
     await expect(removeFont("Bitter")).rejects.toThrow("the live site and the theme “Navy”");
+    h.uses = 0;
+    const block = { id: "a", type: "text", text: "Hi", x: 0, y: 0, w: 4, h: 1, textStyle: { fonts: { body: "Bitter" } } };
+    h.designs = [{ id: "footer", draft: { blocks: [] }, published: { blocks: [block] } }];
+    await expect(removeFont("Bitter")).rejects.toThrow("the footer in the site editor");
+    h.designs = [];
     await expect(removeFont("Lora")).rejects.toThrow(/can’t be removed/);
     h.uses = 0;
     await removeFont("Bitter");

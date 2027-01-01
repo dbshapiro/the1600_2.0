@@ -1,8 +1,11 @@
 import { z } from "zod";
 import { COLOR_ROLES, THEME_COLORS, type ColorRole } from "./colors";
 import { designInfo, isPageBlock, isSiteBlock, mayHold, PAGE_BLOCK_TYPES, type DesignId } from "./designs";
+import { FONT_NAME } from "../fonts/faces";
+import { isSafeLink } from "./rich";
+import { MAX_SIZE, MIN_SIZE } from "./text-style";
 import { canReword } from "./wording";
-import { GRID_COLUMNS, MAX_BLOCK_ROWS, MAX_BLOCKS, MAX_WORDS, type HomepageBlock, type HomepageLayoutData } from "./types";
+import { GRID_COLUMNS, MAX_BLOCK_ROWS, MAX_BLOCKS, MAX_HEADING, MAX_TEXT, MAX_WORDS, type HomepageBlock, type HomepageLayoutData } from "./types";
 
 /**
  * Runtime validation for layout JSON. TypeScript types vanish at runtime, and
@@ -25,9 +28,36 @@ const color = z
   .optional();
 const colors = z.object(Object.fromEntries(COLOR_ROLES.map((r) => [r, color])) as Record<ColorRole, typeof color>).optional();
 
-/** What every block has: a place on the grid, and maybe its own colors. */
+/** The name ends up in a style attribute, so it's strict. A font that's since been removed is fine: the page uses its spare. */
+const font = z.string().regex(FONT_NAME, "That isn’t a font name").optional();
+const textStyle = z
+  .object({
+    fonts: z.object({ heading: font, body: font, ui: font }).optional(),
+    size: z.number().int().min(MIN_SIZE).max(MAX_SIZE).optional(),
+    bold: z.boolean().optional(),
+    italic: z.boolean().optional(),
+  })
+  .optional();
+const marks = z
+  .array(
+    z
+      .object({
+        from: z.number().int().min(0).max(MAX_TEXT),
+        to: z.number().int().min(1).max(MAX_TEXT),
+        bold: z.boolean().optional(),
+        italic: z.boolean().optional(),
+        underline: z.boolean().optional(),
+        href: z.string().refine(isSafeLink, "Links must be a web address, an email address or a page on this site").optional(),
+      })
+      .refine((m) => m.from < m.to),
+  )
+  .max(MAX_TEXT)
+  .optional();
+
+/** What every block has: a place on the grid, and maybe its own colors and text style. */
 const position = {
   colors,
+  textStyle,
   x: z.number().int().min(0).max(GRID_COLUMNS - 1),
   y: z.number().int().min(0).max(10_000),
   w: z.number().int().min(1).max(GRID_COLUMNS),
@@ -63,7 +93,7 @@ const articleBlock = z.object({
 const headingBlock = z.object({
   id: blockId,
   type: z.literal("heading"),
-  text: z.string().max(200),
+  text: z.string().max(MAX_HEADING),
   href: href.optional(),
   align,
   ...position,
@@ -79,7 +109,8 @@ const dividerBlock = z.object({
 const textBlock = z.object({
   id: blockId,
   type: z.literal("text"),
-  text: z.string().max(5000),
+  text: z.string().max(MAX_TEXT),
+  marks,
   align,
   ...position,
 });

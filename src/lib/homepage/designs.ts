@@ -124,9 +124,6 @@ export const PAGE_BLOCKS: Record<PageKind, Part[]> = {
     ["pageHomeLink", "Link to the front page"],
   ],
 };
-/** Title and summary can be made bigger or smaller. */
-export const hasSize = (b: HomepageBlock) => ["logo", "name", "pageTitle", "pageSummary"].includes(b.type);
-
 /** A custom article field, as the editor needs it. */
 export type FieldOption = { key: string; label: string };
 

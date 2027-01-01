@@ -1,6 +1,8 @@
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { atLeast } from "@/lib/roles";
+import { FONT_CHOICES } from "@/lib/fonts";
+import { addedFontNames } from "@/lib/fonts/library";
 import { SiteFonts } from "@/components/site/SiteFonts";
 import { getSiteSettings, themeCss } from "@/lib/settings";
 import { sanitizeLayout } from "@/lib/homepage/schema";
@@ -24,7 +26,7 @@ export default async function HomepageBuilderPage({ searchParams }: { searchPara
   const design = isDesignId(asked) ? asked : "home";
   const me = await requireAdmin(roleForDesign(design));
   const kind = pageKindOf(design);
-  const [row, draft, settings, siteData, snapshots, editions, categories, sample, fields, scopes] = await Promise.all([
+  const [row, draft, settings, siteData, snapshots, editions, categories, sample, fields, scopes, addedFonts] = await Promise.all([
     db.homepageLayout.findUnique({ where: { id: design } }),
     getDraft(design),
     getSiteSettings(),
@@ -42,6 +44,7 @@ export default async function HomepageBuilderPage({ searchParams }: { searchPara
     pageSample(design),
     kind === "article" || kind === "game" ? getFieldDefinitions() : [],
     scopesFor(design),
+    addedFontNames(),
   ]);
   if (kind && !sample) notFound(); // the article or section was deleted
   const cards = await loadCards(articleIdsOf(draft.blocks));
@@ -64,6 +67,7 @@ export default async function HomepageBuilderPage({ searchParams }: { searchPara
         page={sample && { ...sample, fields: fields.filter((f) => !f.builtIn).map((f) => ({ key: f.key, label: f.label })) }}
         scopes={scopes}
         theme={themeColors(settings)}
+        fonts={{ serif: [...FONT_CHOICES.serif], sans: [...FONT_CHOICES.sans], added: addedFonts }}
         initialLayout={draft}
         initialCards={cards}
         initialSnapshots={snapshots}

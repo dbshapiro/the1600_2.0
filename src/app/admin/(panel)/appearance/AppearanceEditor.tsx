@@ -1,4 +1,5 @@
 "use client";
+import { FontOptions, type FontChoices } from "@/components/admin/FontOptions";
 import { useEffect, useState, useTransition } from "react";
 import { ImageUpload, type UploadedMedia } from "@/components/admin/ImageUpload";
 import { AddFont } from "./AddFont";
@@ -27,7 +28,7 @@ export function AppearanceEditor({
   initial: AppearanceValues;
   initialLogo: UploadedMedia | null;
   themes: SavedTheme[];
-  fonts: { serif: string[]; sans: string[]; added: string[] };
+  fonts: FontChoices;
 }) {
   const [values, setValues] = useState(initial);
   const [saved, setSaved] = useState(initial);
@@ -291,7 +292,7 @@ function FontSelect({
   label: string;
   help: string;
   value: string;
-  fonts: { serif: string[]; sans: string[]; added: string[] };
+  fonts: FontChoices;
   onChange: (v: string) => void;
 }) {
   return (
@@ -301,23 +302,7 @@ function FontSelect({
         <span className="block text-xs text-neutral-500">{help}</span>
       </span>
       <select className={input} value={value} onChange={(e) => onChange(e.target.value)}>
-        {fonts.added.length > 0 && (
-          <optgroup label="Added fonts">
-            {fonts.added.map((f) => (
-              <option key={f}>{f}</option>
-            ))}
-          </optgroup>
-        )}
-        <optgroup label="Serif">
-          {fonts.serif.map((f) => (
-            <option key={f}>{f}</option>
-          ))}
-        </optgroup>
-        <optgroup label="Sans-serif">
-          {fonts.sans.map((f) => (
-            <option key={f}>{f}</option>
-          ))}
-        </optgroup>
+        <FontOptions fonts={fonts} />
       </select>
     </label>
   );

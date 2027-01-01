@@ -62,7 +62,7 @@ const SLOTS: Record<HomepageBlock["type"], ColorSlot[]> = {
   article: [text("primary", "Headline"), { role: "muted", label: "Subtitle and writers", also: ["text"] }, text("accent", "Section label"), BACKGROUND],
   heading: [text("primary"), { role: "line", label: "Line", usual: "primary" }, BACKGROUND],
   divider: [{ role: "line", label: "Line", usual: "primary" }],
-  text: [text("text"), BACKGROUND],
+  text: [text("text"), text("accent", "Links"), BACKGROUND],
 
   logo: [text("primary", "Name (if there’s no logo)"), BACKGROUND],
   name: [text("primary"), BACKGROUND],

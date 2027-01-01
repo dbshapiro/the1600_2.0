@@ -4,6 +4,7 @@ import { isPageBlock } from "@/lib/homepage/designs";
 import { flow, type Band, type Column } from "@/lib/homepage/flow";
 import { removeBlock } from "@/lib/homepage/grid";
 import { GRID_GAP_X, ROW_HEIGHT, type HomepageBlock, type HomepageLayoutData } from "@/lib/homepage/types";
+import { DesignFonts } from "./DesignFonts";
 import { PageColors } from "./PageColors";
 import { partKey, withMoreFields, type PageParts } from "./PageBlockContent";
 
@@ -14,6 +15,7 @@ export function PageDesign({ design: { blocks, colors }, parts, as: Tag = "div" 
   const shown = blocks.filter((b) => isPageBlock(b) && !b.text && !parts[partKey(b)]).reduce((rest, b) => removeBlock(rest, b.id), blocks);
   return (
     <PageColors colors={colors}>
+      <DesignFonts designs={[{ blocks }]} />
       <Tag className="mx-auto w-full max-w-[1152px] px-4 pt-6 pb-12">
         <Bands bands={flow(shown)} x={0} w={12} parts={parts} />
       </Tag>

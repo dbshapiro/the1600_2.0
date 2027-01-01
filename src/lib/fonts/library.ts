@@ -6,6 +6,9 @@ import { deleteStoredFile } from "@/lib/import/files";
 import { storeFile } from "@/lib/storage";
 import builtin from "./builtin.json";
 import { FontError, downloadFamily } from "./download";
+import { designInfo, isDesignId, ownerOf } from "@/lib/homepage/designs";
+import { sanitizeLayout } from "@/lib/homepage/schema";
+import { fontsIn } from "@/lib/homepage/text-style";
 import { FONT_NAME, facesToCss, isSafeFace, quoted, type FontFace } from "./faces";
 
 /** The fonts this site has: the 28 built in, plus any added in Admin → Appearance (the Font table). */
@@ -56,12 +59,22 @@ export async function saveWithFonts<T>(look: FontChoice, save: (tx: Tx) => Promi
   });
 }
 
-/** Where a font is used, in words. Anything new that stores a font name must be added here. */
+/**
+ * Where a font is used, in words. Anything new that stores a font name must be added here.
+ * Not snapshots: one is made at every publish, so they would keep a font forever.
+ */
 async function usesOf(tx: Tx, family: string): Promise<string[]> {
   const where = { OR: [{ headingFont: family }, { bodyFont: family }, { uiFont: family }] };
   const live = await tx.siteSettings.count({ where });
   const themes = await tx.theme.findMany({ where, select: { name: true }, orderBy: { createdAt: "asc" } });
-  return [...(live ? ["the live site"] : []), ...themes.map((t) => `the theme “${t.name}”`)];
+  const designs = (await tx.homepageLayout.findMany({ orderBy: { id: "asc" } }))
+    .filter((d) => fontsIn(sanitizeLayout(d.draft), sanitizeLayout(d.published)).includes(family))
+    .map(({ id }) => {
+      if (!isDesignId(id)) return "a design";
+      const owner = ownerOf(id);
+      return `the ${owner ? `design made for one ${owner.kind}` : designInfo(id).noun} in the site editor`;
+    });
+  return [...(live ? ["the live site"] : []), ...themes.map((t) => `the theme “${t.name}”`), ...designs];
 }
 
 export async function addFont(family: string): Promise<{ added: boolean }> {

@@ -61,6 +61,8 @@ admin. A folder under `src/app` is a web address, and its `page.tsx` is the page
 | What the site editor can design, and its blocks | `src/lib/homepage/designs.ts`. Header and footer blocks: `src/components/site/SiteBlockContent.tsx`. Parts of article, section and other pages: `page-parts.tsx` and `PageBlockContent.tsx` beside it |
 | Which built-in words can be typed over in the site editor, and the originals | `src/lib/homepage/wording.ts` |
 | What can be colored in the site editor | `src/lib/homepage/colors.ts` (the list for each kind of block), `ColorsPanel.tsx` in `src/app/admin/(panel)/homepage/` |
+| Fonts, sizes, bold and italic in the site editor | `src/lib/homepage/text-style.ts` (which controls each kind of block gets), `TextStyleBar.tsx` in `src/app/admin/(panel)/homepage/`. They apply to the elements marked `data-own` in a block |
+| Bold, italic, underline and links on some words of a text block | `src/lib/homepage/rich.ts` (how they're stored), `TextEditor.tsx` in `src/app/admin/(panel)/homepage/` (typing), `src/components/homepage/RichWords.tsx` (on the page) |
 | How a designed page fits each article's real content | `src/lib/homepage/flow.ts` (turns the grid into rows and columns that grow with the text) |
 | The homepage editor's boxes (and how they take turns with the page) | `src/components/admin/Popout.tsx` |
 | Keyboard shortcuts | `src/lib/shortcuts/list.ts` (add one there), `src/components/admin/Shortcuts.tsx` |
@@ -95,6 +97,10 @@ Both need the internet but no key or account. Commit what they change.
 If you store a font name somewhere new, save it with `saveWithFonts()` and add
 it to `usesOf()`, both in `src/lib/fonts/library.ts`. Otherwise someone could
 remove a font that's in use.
+
+Designs from the site editor also name fonts (`textStyle`). `usesOf()` checks
+drafts and published designs, but not snapshots. If a design names a font the
+site no longer has, the page still works and uses a basic font instead.
 
 ## Before you publish a change
 

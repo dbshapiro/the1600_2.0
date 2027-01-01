@@ -21,6 +21,9 @@ import {
   type FieldOption,
 } from "@/lib/homepage/designs";
 import { colorSlots, PAGE_SLOTS, withColor, type ColorChoice, type ColorRole, type Colors, type ThemeColors } from "@/lib/homepage/colors";
+import { fontsIn } from "@/lib/homepage/text-style";
+import type { FontChoices } from "@/components/admin/FontOptions";
+import { fontsHref } from "../appearance/theme";
 import type { PageSample } from "@/components/site/page-sample";
 import type { SiteData } from "@/components/site/SiteHeaderView";
 import { closeGaps, place, removeBlock } from "@/lib/homepage/grid";
@@ -77,6 +80,7 @@ export function HomepageBuilder({
   page,
   scopes,
   theme,
+  fonts,
   initialLayout,
   initialCards,
   initialSnapshots,
@@ -96,6 +100,7 @@ export function HomepageBuilder({
   scopes: { id: DesignId; label: string }[];
   /** The live theme's colors, to choose from. */
   theme: ThemeColors;
+  fonts: FontChoices;
   initialLayout: HomepageLayoutData;
   initialCards: CardMap;
   initialSnapshots: SnapshotSummary[];
@@ -537,6 +542,11 @@ export function HomepageBuilder({
         The site editor needs a wider screen (at least 1024px). Open this page on a laptop or desktop computer.
       </div>
 
+      {/* One each, so choosing a font doesn't reload the others. */}
+      {fontsIn(layout).map((f) => (
+        <link key={f} rel="stylesheet" href={fontsHref([f])} />
+      ))}
+
       <div className="hidden space-y-4 lg:block">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
@@ -669,6 +679,7 @@ export function HomepageBuilder({
           colors={colors}
           cards={cards}
           site={site}
+          fonts={fonts}
           page={page}
           ruled={isHome}
           empty={isHome ? ["Empty front page", "Use Articles → Add all articles from edition… above to get started."] : [`Empty ${noun}`, "Use the Add menu above to put something here."]}

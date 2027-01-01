@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getAdminOrNull } from "@/lib/auth";
 import { PublicHomepage } from "@/components/homepage/PublicHomepage";
+import { DesignFonts } from "@/components/site/DesignFonts";
 import { getHeaderData } from "@/components/site/SiteHeader";
 import { publishedDesign } from "@/lib/homepage/server";
 import { PreviewFrame } from "./PreviewFrame";
@@ -20,6 +21,7 @@ export default async function AppearancePreview() {
   const [data, header, footer] = await Promise.all([getHeaderData(), publishedDesign("header"), publishedDesign("footer")]);
   return (
     <PreviewFrame {...data} header={header} footer={footer}>
+      <DesignFonts designs={[header, footer]} />
       <PublicHomepage />
     </PreviewFrame>
   );

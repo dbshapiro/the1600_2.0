@@ -87,7 +87,7 @@ export function ArticleCard({
           </p>
         )}
         {show.title && (
-          <h2 className={`font-heading font-bold text-primary ${HEADLINE[size]}`}>
+          <h2 data-own className={`font-heading font-bold text-primary ${HEADLINE[size]}`}>
             <Link href={href} className="hover:underline decoration-1 underline-offset-4">
               {article.title}
             </Link>

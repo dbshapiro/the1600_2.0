@@ -21,6 +21,8 @@ export function EditableText({
   usual,
   label,
   multiline,
+  max = MAX_WORDS,
+  sample,
   onChange,
 }: {
   text: string | undefined;
@@ -28,6 +30,9 @@ export function EditableText({
   usual: string;
   label: string;
   multiline: boolean;
+  max?: number;
+  /** Words that are only there as an example, so typing replaces them. */
+  sample?: string;
   /** undefined: the same as usual. */
   onChange: (text: string | undefined) => void;
 }) {
@@ -40,12 +45,13 @@ export function EditableText({
   }, [value, multiline]);
 
   // Start typing at the end, as soon as it's selected.
+  const isSample = useRef(value === sample);
   useLayoutEffect(() => {
     const el = ref.current!;
     el.focus({ preventScroll: true });
     const range = document.createRange();
     range.selectNodeContents(el);
-    range.collapse(false);
+    if (!isSample.current) range.collapse(false);
     const selection = window.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(range);
@@ -66,7 +72,7 @@ export function EditableText({
       className="block min-w-4 cursor-text whitespace-pre-wrap outline-none select-text data-empty:before:opacity-40 data-empty:before:content-[attr(data-placeholder)]"
       onInput={(e) => {
         const typed = read(e.currentTarget, multiline);
-        const kept = typed.slice(0, MAX_WORDS);
+        const kept = typed.slice(0, max);
         onChange(kept === usual ? undefined : kept);
       }}
       onBlur={(e) => {

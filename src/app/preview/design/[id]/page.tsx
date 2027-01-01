@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PublicHomepage } from "@/components/homepage/PublicHomepage";
+import { DesignFonts } from "@/components/site/DesignFonts";
 import { SiteFonts } from "@/components/site/SiteFonts";
 import { SiteFooterView } from "@/components/site/SiteFooterView";
 import { getHeaderData } from "@/components/site/SiteHeader";
@@ -44,6 +45,7 @@ export default async function DesignPreview({
   return (
     <>
       <SiteFonts settings={settings} />
+      <DesignFonts designs={[id === "header" ? draft : header, id === "footer" ? draft : footer]} />
       <style href="site-theme" precedence="high">{themeCss(settings)}</style>
       <div className="sticky top-0 z-50 bg-amber-100 px-4 py-2 text-center font-sans text-sm text-amber-900 shadow-sm">
         <strong>Preview</strong> · {snapshot ? `Snapshot: ${snapshot.name}` : `Draft ${designInfo(id).noun}`} · not visible to the public.{" "}

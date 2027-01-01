@@ -1,4 +1,5 @@
 import { getPublicHomepage } from "@/lib/homepage/server";
+import { DesignFonts } from "@/components/site/DesignFonts";
 import { PageColors } from "@/components/site/PageColors";
 import { HomepageGrid } from "./HomepageGrid";
 
@@ -7,6 +8,7 @@ export async function PublicHomepage() {
   const { blocks, colors, cards } = await getPublicHomepage();
   return (
     <PageColors colors={colors}>
+      <DesignFonts designs={[{ blocks }]} />
       <div className="mx-auto max-w-[1152px] px-4 py-6">
         {blocks.length > 0 ? (
           <HomepageGrid blocks={blocks} cards={cards} />

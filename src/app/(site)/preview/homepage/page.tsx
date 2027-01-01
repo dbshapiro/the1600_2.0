@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getAdminOrNull } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { DesignFonts } from "@/components/site/DesignFonts";
 import { PageColors } from "@/components/site/PageColors";
 import { HomepageGrid } from "@/components/homepage/HomepageGrid";
 import { getLayoutRow, resolveLayout } from "@/lib/homepage/server";
@@ -48,6 +49,7 @@ export default async function HomepagePreview({
         </Link>
       </div>
       <PageColors colors={colors}>
+        <DesignFonts designs={[{ blocks }]} />
         <div className="mx-auto max-w-[1152px] px-4 py-6">
           {blocks.length > 0 ? (
             <HomepageGrid blocks={blocks} cards={cards} />

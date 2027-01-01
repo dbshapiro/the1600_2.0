@@ -13,6 +13,7 @@ export function CategoryLabel({
   const sizing = size === "sm" ? "text-[0.65rem] tracking-[0.12em]" : "text-xs tracking-[0.14em]";
   return (
     <Link
+      data-own
       href={`/category/${category.slug}`}
       className={`font-ui font-semibold uppercase text-accent hover:underline ${sizing} ${className}`}
     >

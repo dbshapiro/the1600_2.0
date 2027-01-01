@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { publishedDesign } from "@/lib/homepage/server";
+import { DesignFonts } from "./DesignFonts";
 import type { SiteSettingsWithLogo } from "@/lib/settings";
 import { getLatestEdition } from "@/lib/queries";
 import { editionTitle, navCategories } from "./articles";
@@ -9,7 +10,12 @@ import { SiteHeaderView, type HeaderData } from "./SiteHeaderView";
 // This is a server component; only <SectionNav> ships JavaScript to the browser.
 export async function SiteHeader({ settings }: { settings: SiteSettingsWithLogo }) {
   const [data, design] = await Promise.all([getHeaderData(), publishedDesign("header")]);
-  return <SiteHeaderView settings={settings} {...data} design={design} />;
+  return (
+    <>
+      <DesignFonts designs={[design]} />
+      <SiteHeaderView settings={settings} {...data} design={design} />
+    </>
+  );
 }
 
 /** Shared by the header and footer, so it's only loaded once per page. */

@@ -22,6 +22,14 @@ export type FontFace = {
 
 /** Every Google font name fits this. No quotes, brackets or slashes means no way to inject CSS or HTML. */
 export const FONT_NAME = /^(?=.{1,60}$)[A-Za-z0-9]+(?: [A-Za-z0-9]+)*$/;
+
+/** What the site uses fonts for. Each is also the end of a CSS variable's name: --f-heading… */
+export const FONT_ROLES = ["heading", "body", "ui"] as const;
+export type FontRole = (typeof FONT_ROLES)[number];
+const SPARE: Record<FontRole, string> = { heading: "Georgia, serif", body: "Georgia, serif", ui: "system-ui, sans-serif" };
+/** A font as CSS, with what to use until it has loaded, or if it can't. */
+export const fontStack = (font: string, role: FontRole) => (FONT_NAME.test(font) ? `"${font}", ${SPARE[role]}` : SPARE[role]);
+
 const RANGE = /^U\+[0-9A-F?]{1,6}(-[0-9A-F]{1,6})?(, ?U\+[0-9A-F?]{1,6}(-[0-9A-F]{1,6})?)*$/i;
 const GOOGLE_FILE = /^https:\/\/fonts\.gstatic\.com\/s\/[A-Za-z0-9]+\/v\d+\/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.woff2$/;
 const OUR_FILE = /^(?:\/fonts|\/uploads|https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com)(?:\/[A-Za-z0-9_-]+)+\.woff2$/i;

@@ -1,5 +1,6 @@
 import { isPageBlock } from "./designs";
 import { columnStep, fitHeights } from "./grid";
+import { lineHeight } from "./text-style";
 import {
   CANVAS_WIDTH,
   GRID_GAP_X,
@@ -50,9 +51,11 @@ export function estimateRows(b: ArticleBlock, card: CardArticle): number {
   // `em` is the average letter width as a share of the font size.
   const height = (text: string, [font, line]: [number, number], em: number) =>
     Math.ceil((text.length * font * em) / px(b.w)) * line;
+  const own = b.textStyle?.size;
+  const headline: [number, number] = own ? [own, own * lineHeight(own)] : HEADLINE[size];
   const parts = [
     (b.show.kicker ?? true) && card.category ? height(card.category.name, SMALL, 0.7) : 0,
-    b.show.title ? height(card.title, HEADLINE[size], 0.47) : 0,
+    b.show.title ? height(card.title, headline, 0.47) : 0,
     b.show.subtitle ? height(card.subtitle, DEK[size], 0.43) : 0,
     b.show.byline && card.writers.length ? height(`By ${card.writers.map((w) => w.name).join(", ")}`, SMALL, 0.7) : 0,
   ].filter(Boolean);

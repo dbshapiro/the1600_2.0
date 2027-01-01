@@ -1,22 +1,28 @@
 "use client";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { alignClass, BlockColors, BlockContent, headingBox, TextContent } from "@/components/homepage/BlockContent";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { Editor } from "@tiptap/react";
+import { BlockContent } from "@/components/homepage/BlockContent";
+import { RichWords } from "@/components/homepage/RichWords";
+import type { FontChoices } from "@/components/admin/FontOptions";
 import { popoutIsActive } from "@/components/admin/Popout";
 import { EditableText } from "./EditableText";
+import { TextStyleBar } from "./TextStyleBar";
 import { RuleLines } from "@/components/homepage/HomepageGrid";
 import { pageStyle } from "@/components/site/PageColors";
 import type { Colors } from "@/lib/homepage/colors";
-import { computeRules, layoutBottom, SAMPLE_HEADING, SAMPLE_TEXT, type BlockRules } from "@/lib/homepage/arrange";
-import { hasSize, isPageBlock, isSiteBlock, pageBlockLabel, SITE_BLOCKS, type DesignId, type FieldOption, type PageKind } from "@/lib/homepage/designs";
+import { computeRules, layoutBottom, SAMPLE_HEADING, type BlockRules } from "@/lib/homepage/arrange";
+import { isPageBlock, isSiteBlock, pageBlockLabel, SITE_BLOCKS, type DesignId, type FieldOption, type PageKind } from "@/lib/homepage/designs";
 import { withMoreFields, type PageParts } from "@/components/site/PageBlockContent";
 import type { SiteData } from "@/components/site/SiteHeaderView";
 import { fitsText, heightWithPhoto } from "@/lib/homepage/fit";
+import { textSlots, withStyle } from "@/lib/homepage/text-style";
 import { isMultiline, usualWords, wordsFrom, type WordingInfo } from "@/lib/homepage/wording";
 import { columnStep, drop, fitHeights, place, removeBlock, roomAt, snapMove, snapResize, type Edge } from "@/lib/homepage/grid";
 import {
   CANVAS_WIDTH,
   GRID_GAP_X,
   MAX_BLOCK_ROWS,
+  MAX_HEADING,
   ROW_HEIGHT,
   type Align,
   type ArticleBlock,
@@ -25,10 +31,13 @@ import {
   type HomepageBlock,
 } from "@/lib/homepage/types";
 
+const loadTextEditor = () => import("./TextEditor");
+const TextEditor = lazy(loadTextEditor);
+
 /** Gutter around the canvas, matching the public page's px-4. */
 const PAD_X = 16;
 /** Room above the first row for the selected block's floating toolbar. */
-const PAD_TOP = 52;
+const PAD_TOP = 92;
 /** How far the mouse must move before a click counts as a drag, in px. */
 const DRAG_THRESHOLD = 4;
 const STEP = columnStep(CANVAS_WIDTH);
@@ -46,6 +55,8 @@ type Props = {
   colors: Colors | undefined;
   cards: CardMap;
   site: SiteData;
+  /** The fonts to choose from. */
+  fonts: FontChoices;
   /** What fills the parts of an article, section… page. Null for the other designs. */
   page: PageFill | null;
   /** Draw thin lines between stories, as the homepage does. */
@@ -76,7 +87,7 @@ type Drag = { id: string; edge: Edge | null; dx: number; dy: number; from: GridP
  * Where things land is decided in src/lib/homepage/grid.ts; this file only
  * draws it and listens to the mouse and keyboard.
  */
-export function BuilderCanvas({ design, blocks, colors, cards, site, page: pageFill, ruled, empty, selectedId, onSelect, onColors, onAddText, onBlocksChange, onFit }: Props) {
+export function BuilderCanvas({ design, blocks, colors, cards, site, fonts: fontChoices, page: pageFill, ruled, empty, selectedId, onSelect, onColors, onAddText, onBlocksChange, onFit }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0); // 0 until measured in the browser
@@ -91,6 +102,7 @@ export function BuilderCanvas({ design, blocks, colors, cards, site, page: pageF
     return () => ro.disconnect();
   }, []);
   useEffect(() => () => cancelDrag.current?.(), []);
+  useEffect(() => void loadTextEditor(), []); // in the background, so it's there by the time it's needed
 
   const shown = drag?.preview ?? blocks;
   const page = useMemo(() => pageFill && { ...pageFill, parts: withMoreFields(pageFill.parts, blocks) }, [pageFill, blocks]);
@@ -312,6 +324,7 @@ export function BuilderCanvas({ design, blocks, colors, cards, site, page: pageF
                     block={b}
                     cards={cards}
                     site={site}
+                    fonts={fontChoices}
                     page={page}
                     rules={moving || !ruled ? NO_RULES : rules[b.id]}
                     selected={selected}
@@ -439,6 +452,7 @@ function GridBlock({
   block,
   cards,
   site,
+  fonts,
   page,
   rules,
   selected,
@@ -453,6 +467,7 @@ function GridBlock({
   block: HomepageBlock;
   cards: CardMap;
   site: SiteData;
+  fonts: FontChoices;
   page: PageFill | null;
   rules: BlockRules;
   selected: boolean;
@@ -467,9 +482,18 @@ function GridBlock({
   const card = block.type === "article" ? cards[block.articleId] : undefined;
   const builtIn = isSiteBlock(block) || isPageBlock(block);
   const usual = builtIn ? usualWords(design, block, { settings: site.settings, words: page?.words }) : null;
-  const typing = builtIn && selected && usual !== null && (
+  const picture = block.type === "logo" && !!site.settings.logo;
+  const box = useRef<HTMLDivElement>(null);
+  const [editor, setEditor] = useState<Editor | null>(null); // a text block's, while it's being typed in
+  const typing = !selected ? null : builtIn && usual !== null ? (
     <EditableText text={block.text} usual={usual} label={blockLabel(block, cards, page)} multiline={isMultiline(block)} onChange={(text) => onChange({ text })} />
-  );
+  ) : block.type === "heading" ? (
+    <EditableText text={block.text} usual="" label="Heading text" multiline={false} max={MAX_HEADING} sample={SAMPLE_HEADING} onChange={(text) => onChange({ text: text ?? "" })} />
+  ) : block.type === "text" ? (
+    <Suspense fallback={<RichWords text={block.text} marks={block.marks} />}>
+      <TextEditor block={block} onChange={onChange} onEditor={setEditor} />
+    </Suspense>
+  ) : null;
 
   // Undo the canvas shrink so controls stay a readable size.
   const counterScale = { transform: `scale(${1 / scale})` };
@@ -478,13 +502,19 @@ function GridBlock({
   const [barLeft, setBarLeft] = useState(0);
   const blockLeft = toPx(block).left;
   useLayoutEffect(() => {
-    const width = (bar.current?.offsetWidth ?? 0) / scale;
-    setBarLeft(Math.max(-blockLeft, Math.min(0, CANVAS_WIDTH - blockLeft - width)));
+    const el = bar.current;
+    if (!el) return;
+    const place = () => setBarLeft(Math.max(-blockLeft, Math.min(0, CANVAS_WIDTH - blockLeft - el.offsetWidth / scale)));
+    place();
+    const watch = new ResizeObserver(place); // its width changes as options appear
+    watch.observe(el);
+    return () => watch.disconnect();
   }, [selected, dragging, blockLeft, scale]);
 
   return (
     <>
       <div
+        ref={box}
         data-fit={block.id}
         className={[
           "absolute inset-0 overflow-hidden",
@@ -496,43 +526,13 @@ function GridBlock({
               : "group-hover:outline group-hover:outline-1 group-hover:outline-blue-400 group-focus-visible:outline-2 group-focus-visible:outline group-focus-visible:outline-blue-400",
         ].join(" ")}
       >
-        {selected && block.type === "heading" ? (
-          <BlockColors block={block}>
-            <div className={headingBox(block)}>
-              <input
-                autoFocus
-                onFocus={(e) => e.target.value === SAMPLE_HEADING && e.target.select()}
-                value={block.text}
-                maxLength={200}
-                onChange={(e) => onChange({ text: e.target.value })}
-                aria-label="Heading text"
-                className={`w-full ${alignClass(block.align)} cursor-text bg-transparent font-heading text-xl font-bold leading-7 text-primary outline-none`}
-              />
-            </div>
-          </BlockColors>
-        ) : selected && block.type === "text" ? (
-          <BlockColors block={block}>
-            {/* Hidden copy of the text: a textarea can't size itself to its contents, so this is what gets measured. */}
-            <div className="invisible h-full" aria-hidden>
-              <TextContent block={block} />
-            </div>
-            <textarea
-              autoFocus
-              onFocus={(e) => e.target.value === SAMPLE_TEXT && e.target.select()}
-              value={block.text}
-              maxLength={5000}
-              onChange={(e) => onChange({ text: e.target.value })}
-              aria-label="Text"
-              className={`absolute inset-0 block h-full w-full ${alignClass(block.align)} cursor-text resize-none overflow-hidden bg-transparent py-3 font-body text-base leading-relaxed text-ink outline-none ${block.colors?.bg ? "px-3" : ""}`}
-            />
-          </BlockColors>
-        ) : builtIn && usual === "" && !block.text && !typing ? (
+        {builtIn && usual === "" && !block.text && !typing ? (
           <div className="flex h-full min-h-10 items-center justify-center border border-dashed border-neutral-400 px-3 font-sans text-xs text-neutral-500">
             {blockLabel(block, cards, page)}: click to write one
           </div>
         ) : (
           // Links and menus are for visitors. `inert` passes clicks through to the block itself.
-          <div className="h-full" inert={builtIn && !typing}>
+          <div className="h-full" inert={(builtIn || block.type === "text") && !typing}>
             <BlockContent block={block} cards={cards} site={site} {...page} editing typing={typing || undefined} />
           </div>
         )}
@@ -543,7 +543,12 @@ function GridBlock({
         <>
           <ResizeHandles scale={scale} sidesOnly={fitsText(block, cards)} />
           <div ref={bar} className="absolute bottom-full z-20 mb-3 origin-bottom-left" style={{ ...counterScale, left: barLeft, width: "max-content", maxWidth: CANVAS_WIDTH * scale }}>
-            <ControlBar name={isPageBlock(block) ? blockLabel(block, cards, page) : undefined} block={block} canType={usual !== null} from={usual === null ? wordsFrom(design, block) : null} onChange={onChange} onColors={onColors} onRemove={onRemove} href={card?.href} />
+            <div data-nodrag className="cursor-default space-y-1 rounded-md border border-neutral-300 bg-white px-1.5 py-1 font-sans text-neutral-800 shadow-lg">
+              <ControlBar name={isPageBlock(block) ? blockLabel(block, cards, page) : undefined} block={block} picture={picture} canType={usual !== null} from={usual === null ? wordsFrom(design, block) : null} onChange={onChange} onColors={onColors} onRemove={onRemove} href={card?.href} />
+              {textSlots(block).fonts.length > 0 && !picture && (
+                <TextStyleBar block={block} box={box} editor={editor} fonts={fonts} onChange={(textStyle) => onChange({ textStyle })} />
+              )}
+            </div>
           </div>
         </>
       )}
@@ -582,6 +587,7 @@ const seg = (active: boolean) =>
 function ControlBar({
   name,
   block,
+  picture,
   canType,
   from,
   onChange,
@@ -592,6 +598,8 @@ function ControlBar({
   /** What the block is, where that isn't obvious from looking at it. */
   name?: string;
   block: HomepageBlock;
+  /** A logo that's a picture, so it has a size but no text to style. */
+  picture: boolean;
   /** A built-in part whose words can be typed over. */
   canType: boolean;
   /** Where its words come from, if they can't be. */
@@ -602,7 +610,7 @@ function ControlBar({
   href?: string;
 }) {
   return (
-    <div data-nodrag className="flex cursor-default flex-wrap items-center gap-2 whitespace-nowrap rounded-md border border-neutral-300 bg-white px-1.5 py-1 font-sans text-neutral-800 shadow-lg">
+    <div className="flex flex-wrap items-center gap-2 whitespace-nowrap">
       <span data-grip className="cursor-move rounded px-1.5 py-1 text-sm text-neutral-500 hover:bg-neutral-100" title="Drag to move">
         ⠿
       </span>
@@ -631,7 +639,8 @@ function ControlBar({
             label="Size"
             options={SIZES}
             value={block.size ?? "md"}
-            onChange={(size) => onChange({ size })}
+            // A quick size replaces an exact one, or nothing would seem to happen.
+            onChange={(size) => onChange({ size, textStyle: withStyle(block.textStyle, { size: undefined }) })}
           />
           <Segmented
             label="Image"
@@ -680,8 +689,8 @@ function ControlBar({
           <span className="text-xs text-neutral-500">{from.label}</span>
         ))}
 
-      {block.type !== "article" && hasSize(block) && "size" in block && (
-        <Segmented label="Size" options={SIZES} value={block.size ?? "md"} onChange={(size) => onChange({ size })} />
+      {picture && (
+        <Segmented label="Size" options={SIZES} value={(block.type === "logo" && block.size) || "md"} onChange={(size) => onChange({ size })} />
       )}
       {block.type !== "article" && block.type !== "divider" && (
         <Segmented

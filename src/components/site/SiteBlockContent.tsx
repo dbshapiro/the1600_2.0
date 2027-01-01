@@ -58,7 +58,7 @@ function draw(block: SiteBlock, { settings, edition, items }: SiteData, editing:
   switch (block.type) {
     case "logo":
     case "name": {
-      const name = <span className={`block font-heading leading-none font-bold tracking-tight text-primary ${NAME[size]}`}>{words(settings.siteName)}</span>;
+      const name = <span data-own className={`block font-heading leading-none font-bold tracking-tight text-primary ${NAME[size]}`}>{words(settings.siteName)}</span>;
       if (typing) return name; // not a link, or a click would leave the editor
       return (
         <Link href="/" className="inline-block max-w-full" aria-label={`${settings.siteName} home`}>
@@ -71,11 +71,11 @@ function draw(block: SiteBlock, { settings, edition, items }: SiteData, editing:
       );
     }
     case "tagline":
-      return words(settings.tagline) && <p className="font-body text-sm text-muted italic">{words(settings.tagline)}</p>;
+      return words(settings.tagline) && <p data-own className="font-body text-sm text-muted italic">{words(settings.tagline)}</p>;
     case "edition":
       return (
         edition && (
-          <p className="font-ui text-[0.7rem] font-semibold tracking-[0.16em] text-muted uppercase">
+          <p data-own className="font-ui text-[0.7rem] font-semibold tracking-[0.16em] text-muted uppercase">
             <Link href={`/edition/${edition.slug}`} className="hover:text-accent">
               {edition.title}
             </Link>
@@ -89,6 +89,7 @@ function draw(block: SiteBlock, { settings, edition, items }: SiteData, editing:
         items.length > 0 && (
           <nav aria-label="Sections list">
             <ul
+              data-own
               className={`flex flex-wrap gap-x-5 gap-y-2 font-ui text-xs font-semibold tracking-[0.1em] text-primary uppercase ${ROW[block.align ?? "center"]}`}
             >
               {items.map((c) => (
@@ -104,14 +105,14 @@ function draw(block: SiteBlock, { settings, edition, items }: SiteData, editing:
       );
     case "footerText":
       return (
-        <p className="font-ui text-xs whitespace-pre-line text-muted">
+        <p data-own className="font-ui text-xs whitespace-pre-line text-muted">
           {words(usualFooter(settings))}
         </p>
       );
     case "adminLink":
-      if (typing) return <span className="font-ui text-[0.7rem] text-muted">{typing}</span>;
+      if (typing) return <span data-own className="font-ui text-[0.7rem] text-muted">{typing}</span>;
       return (
-        <Link href="/admin" prefetch={editing ? false : undefined} className="font-ui text-[0.7rem] text-muted hover:text-accent">
+        <Link href="/admin" prefetch={editing ? false : undefined} data-own className="font-ui text-[0.7rem] text-muted hover:text-accent">
           {words(ADMIN_LINK)}
         </Link>
       );

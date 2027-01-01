@@ -60,6 +60,19 @@ main > .page-colors { padding-bottom: 4rem; }
 .prose-article hr { border-color: var(--c-border); }
 .prose-citations { font-size: 0.9rem; line-height: 1.6; color: var(--c-muted); }
 
+/*
+ * A size, bold or italic chosen for a block in the site editor (see
+ * src/lib/homepage/text-style.ts). It goes on the text marked data-own.
+ */
+.own-size [data-own] { font-size: var(--own-size-phone); }
+.own-size [data-own]:not(.prose-article) { line-height: var(--own-line); }
+@media (width >= 48rem) { .own-size [data-own] { font-size: var(--own-size); } }
+/* Headings inside an article grow and shrink with its text. */
+.own-size .prose-article[data-own] h2 { font-size: 1.42em; }
+.own-size .prose-article[data-own] h3 { font-size: 1.16em; }
+.own-weight [data-own], .own-weight [data-own] a { font-weight: var(--own-weight); }
+.own-slant [data-own] { font-style: var(--own-slant); }
+
 /* Icon button tooltips (admin): <Tip> in components/admin/icons.tsx */
 .tip { display: none; }
 .has-tip:focus-visible > .tip { display: block; }

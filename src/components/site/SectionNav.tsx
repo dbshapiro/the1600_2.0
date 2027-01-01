@@ -81,6 +81,7 @@ export function SectionNav({ items, align = "center" }: { items: NavItem[]; alig
                 <Link
                   href={`/category/${item.slug}`}
                   aria-current={isActive(item.slug) ? "page" : undefined}
+                  data-own
                   className={`${linkCls} block flex-1 py-3`}
                 >
                   {item.name}
@@ -127,6 +128,7 @@ export function SectionNav({ items, align = "center" }: { items: NavItem[]; alig
               <Link
                 href={`/category/${item.slug}`}
                 aria-current={isActive(item.slug) ? "page" : undefined}
+                data-own
                 className={`${linkCls} block py-3 ${hasChildren ? "pr-0.5 pl-3" : "px-3"} aria-[current=page]:text-accent`}
               >
                 {item.name}

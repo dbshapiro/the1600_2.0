@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@/generated/prisma/client";
 import { db } from "../db";
 import { articleSummary, type ArticleSummary } from "../queries";
 import { autoArrange, frontPageOrder } from "./arrange";
@@ -56,10 +57,10 @@ export async function resolveLayout(json: unknown): Promise<ResolvedLayout> {
   return { blocks: fitByEstimate(placed, cards, { onlyLoose: true }), cards };
 }
 
-/** Published articles of an edition, newest first, as cards. */
-export async function editionCards(editionId: string): Promise<CardArticle[]> {
+/** Published articles that match, newest first, as cards. */
+export async function cardsWhere(where: Prisma.ArticleWhereInput): Promise<CardArticle[]> {
   const rows = await db.article.findMany({
-    where: { editionId, status: "PUBLISHED" },
+    where: { ...where, status: "PUBLISHED" },
     ...articleSummary,
     orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
   });
@@ -83,7 +84,7 @@ export async function fallbackHomepage(): Promise<ResolvedLayout> {
     orderBy: [{ sortOrder: "desc" }, { createdAt: "desc" }],
   });
   const cards = edition
-    ? await editionCards(edition.id)
+    ? await cardsWhere({ editionId: edition.id })
     : (
         await db.article.findMany({
           where: { status: "PUBLISHED" },

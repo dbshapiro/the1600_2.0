@@ -1,11 +1,15 @@
 import "server-only";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@/generated/prisma/client";
+import { Prisma, PrismaClient } from "@/generated/prisma/client";
+import * as enums from "@/generated/prisma/enums";
 
 // Prisma 7 talks to Postgres through a "driver adapter" (here: node-postgres).
 // In development Next.js reloads modules on every edit, which would open a new
 // connection pool each time; caching the client on globalThis prevents that.
-const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
+// `shape` lists the tables' fields and choices, so that after an update changes
+// them (`prisma generate`), a running site swaps in the new client by itself.
+const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient; prismaShape?: string };
+const shape = JSON.stringify([Object.entries(Prisma).filter(([name]) => name.endsWith("ScalarFieldEnum")), enums]);
 
 function createClient() {
   const url = process.env.DATABASE_URL ?? "";
@@ -17,6 +21,9 @@ function createClient() {
   return new PrismaClient({ adapter });
 }
 
-export const db = globalForPrisma.prisma ?? createClient();
+const old = globalForPrisma.prisma;
+const reuse = old && globalForPrisma.prismaShape === shape;
+export const db = reuse ? old : createClient();
+if (old && !reuse) void old.$disconnect();
 
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = db;
+if (process.env.NODE_ENV !== "production") Object.assign(globalForPrisma, { prisma: db, prismaShape: shape });

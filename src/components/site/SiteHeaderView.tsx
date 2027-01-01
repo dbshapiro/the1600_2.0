@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { HomepageGrid } from "@/components/homepage/HomepageGrid";
+import type { HomepageBlock } from "@/lib/homepage/types";
 import { MediaImage, type MediaLike } from "./MediaImage";
 import { SectionNav, type NavItem } from "./SectionNav";
 
@@ -6,13 +8,28 @@ import { SectionNav, type NavItem } from "./SectionNav";
 export type SiteIdentity = { siteName: string; tagline: string; footerText: string; logo: MediaLike | null };
 
 export type HeaderData = { edition: { slug: string; title: string } | null; items: NavItem[] };
+/** Everything a header or footer block can show. */
+export type SiteData = HeaderData & { settings: SiteIdentity };
 
 /**
  * What the header looks like, given its data. Kept apart from <SiteHeader>,
  * which reads the database, so the Appearance preview can draw the same header
  * in the browser with settings that aren't saved yet.
+ *
+ * `blocks` is a header made in the site editor. Without one, this is the original.
  */
-export function SiteHeaderView({ settings, edition, items }: HeaderData & { settings: SiteIdentity }) {
+export function SiteHeaderView({ settings, edition, items, blocks }: SiteData & { blocks?: HomepageBlock[] | null }) {
+  if (blocks) {
+    if (!blocks.length) return null;
+    return (
+      // Clipped sideways only: the menu's lines reach the edges of the window, and its dropdowns hang below.
+      <header className="overflow-x-clip bg-site">
+        <div className="mx-auto max-w-[1152px] px-4 pt-5">
+          <HomepageGrid blocks={blocks} site={{ settings, edition, items }} />
+        </div>
+      </header>
+    );
+  }
   return (
     <header className="bg-site">
       <div className="mx-auto max-w-6xl px-4 pt-5 pb-6 text-center">

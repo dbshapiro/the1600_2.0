@@ -58,6 +58,7 @@ admin. A folder under `src/app` is a web address, and its `page.tsx` is the page
 | PDF and Word importing | `src/lib/import/` |
 | AI providers | `src/lib/ai/` |
 | Homepage grid | `src/lib/homepage/`, `src/components/homepage/` |
+| What the site editor can design, and its blocks | `src/lib/homepage/designs.ts`, `src/components/site/SiteBlockContent.tsx` |
 | The homepage editor's boxes (and how they take turns with the page) | `src/components/admin/Popout.tsx` |
 | Keyboard shortcuts | `src/lib/shortcuts/list.ts` (add one there), `src/components/admin/Shortcuts.tsx` |
 | Who can sign in | `src/lib/people.ts`, `src/lib/google/`; setup in [GOOGLE-SIGN-IN.md](GOOGLE-SIGN-IN.md) |

@@ -265,7 +265,7 @@ model Font {
 // Singleton holding the working draft and the live (published) layout.
 // Layout JSON shape: see src/lib/homepage/types.ts
 model HomepageLayout {
-  id          String    @id @default("home")
+  id          String    @id @default("home") // which design: see src/lib/homepage/designs.ts
   draft       Json      @default("{\"blocks\":[]}")
   published   Json      @default("{\"blocks\":[]}")
   publishedAt DateTime?
@@ -275,6 +275,7 @@ model HomepageLayout {
 model HomepageSnapshot {
   id        String   @id @default(cuid())
   name      String
+  design    String   @default("home") // the HomepageLayout id it's a copy of
   layout    Json
   createdAt DateTime @default(now())
 }

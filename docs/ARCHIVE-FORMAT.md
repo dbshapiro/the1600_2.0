@@ -122,7 +122,7 @@ that isn't included; treat it as empty. `id`s are random strings, unique across 
 - **files**: `url` (old address), `file` (path in this archive). Covers every file in `uploads/`.
 - **fields**: `id, key, label, type, builtIn, required, sortOrder, showOnArticlePage, helpText, createdAt`
 - **site**: `siteName, tagline, footerText, logoId (→ images), colorPrimary, colorAccent, colorBg, colorText, colorMuted, colorBorder, headingFont, bodyFont, uiFont`
-- **homepage**: `{ layout, snapshots }`. Blocks sit on a 12-column grid (`x, y, w, h`; one row = 40px); article blocks point to articles by `articleId`.
+- **homepage**: `{ layout, designs, snapshots }`. `designs` holds the header and footer if they were made in the site editor (`publishedAt` empty = the site used its original one). Blocks sit on a 12-column grid (`x, y, w, h`; one row = 40px); article blocks point to articles by `articleId`.
 - **themes**: `id, name, createdAt`, and the same six colors and three fonts as **site**. Choices offered
   in the CMS's Appearance editor; what the website actually used is in **site**.
 - **fonts**: `family, createdAt, faces`. Google Fonts someone added; the font files are in `uploads/`. Each of `faces` is one file:

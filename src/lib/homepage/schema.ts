@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { designInfo, mayHold, type DesignId } from "./designs";
 import { GRID_COLUMNS, MAX_BLOCK_ROWS, MAX_BLOCKS, type HomepageBlock, type HomepageLayoutData } from "./types";
 
 /**
@@ -32,6 +33,8 @@ const href = z
     message: "Links must start with / or http(s)://",
   });
 
+const align = z.enum(["left", "center", "right"]).optional();
+
 const articleBlock = z.object({
   id: blockId,
   type: z.literal("article"),
@@ -53,6 +56,7 @@ const headingBlock = z.object({
   type: z.literal("heading"),
   text: z.string().max(200),
   href: href.optional(),
+  align,
   ...position,
 });
 
@@ -67,11 +71,20 @@ const textBlock = z.object({
   id: blockId,
   type: z.literal("text"),
   text: z.string().max(5000),
+  align,
+  ...position,
+});
+
+const siteBlock = z.object({
+  id: blockId,
+  type: z.enum(["logo", "name", "tagline", "edition", "menu", "sections", "footerText", "adminLink"]),
+  align,
+  size: z.enum(["sm", "md", "lg", "xl"]).optional(),
   ...position,
 });
 
 export const blockSchema = z
-  .discriminatedUnion("type", [articleBlock, headingBlock, dividerBlock, textBlock])
+  .discriminatedUnion("type", [articleBlock, headingBlock, dividerBlock, textBlock, siteBlock])
   .refine((b) => b.x + b.w <= GRID_COLUMNS, { message: "Block extends past the right edge of the grid" });
 
 export const layoutSchema = z
@@ -92,9 +105,12 @@ void _typesAgree;
 export type LayoutCheck = { ok: true; layout: HomepageLayoutData } | { ok: false; error: string };
 
 /** Strict validation for saves: the whole layout must be valid. */
-export function checkLayout(json: unknown): LayoutCheck {
+export function checkLayout(json: unknown, design: DesignId = "home"): LayoutCheck {
   const r = layoutSchema.safeParse(json);
-  if (r.success) return { ok: true, layout: r.data };
+  if (r.success) {
+    if (r.data.blocks.every((b) => mayHold(design, b))) return { ok: true, layout: r.data };
+    return { ok: false, error: `Invalid layout: the ${designInfo(design).noun} can’t hold one of these blocks` };
+  }
   const issue = r.error.issues[0];
   const where = issue?.path.length ? ` (at ${issue.path.join(".")})` : "";
   return { ok: false, error: `Invalid layout: ${issue?.message ?? "unknown error"}${where}` };

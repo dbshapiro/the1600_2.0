@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getAdminOrNull } from "@/lib/auth";
 import { PublicHomepage } from "@/components/homepage/PublicHomepage";
 import { getHeaderData } from "@/components/site/SiteHeader";
+import { publishedDesign } from "@/lib/homepage/server";
 import { PreviewFrame } from "./PreviewFrame";
 
 export const dynamic = "force-dynamic";
@@ -16,8 +17,9 @@ export const metadata: Metadata = { title: "Appearance preview", robots: { index
  */
 export default async function AppearancePreview() {
   if (!(await getAdminOrNull("SITE_EDIT"))) notFound();
+  const [data, header, footer] = await Promise.all([getHeaderData(), publishedDesign("header"), publishedDesign("footer")]);
   return (
-    <PreviewFrame {...await getHeaderData()}>
+    <PreviewFrame {...data} header={header} footer={footer}>
       <PublicHomepage />
     </PreviewFrame>
   );

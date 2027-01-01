@@ -1,9 +1,11 @@
 "use client";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { BlockContent, TextContent } from "@/components/homepage/BlockContent";
+import { alignClass, BlockContent, TextContent } from "@/components/homepage/BlockContent";
 import { popoutIsActive } from "@/components/admin/Popout";
 import { RuleLines } from "@/components/homepage/HomepageGrid";
 import { computeRules, layoutBottom, type BlockRules } from "@/lib/homepage/arrange";
+import { isSiteBlock, SITE_BLOCKS } from "@/lib/homepage/designs";
+import type { SiteData } from "@/components/site/SiteHeaderView";
 import { fitsText, heightWithPhoto } from "@/lib/homepage/fit";
 import { columnStep, drop, fitHeights, place, removeBlock, snapMove, snapResize, type Edge } from "@/lib/homepage/grid";
 import {
@@ -11,6 +13,7 @@ import {
   GRID_GAP_X,
   MAX_BLOCK_ROWS,
   ROW_HEIGHT,
+  type Align,
   type ArticleBlock,
   type CardMap,
   type GridPos,
@@ -32,6 +35,11 @@ const toPx = (p: GridPos) => ({ left: p.x * STEP, top: p.y * ROW_HEIGHT, width: 
 type Props = {
   blocks: HomepageBlock[];
   cards: CardMap;
+  site: SiteData;
+  /** Draw thin lines between stories, as the homepage does. */
+  ruled: boolean;
+  /** What to say on an empty page: a headline and what to do about it. */
+  empty: [string, string];
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onBlocksChange: (update: (prev: HomepageBlock[]) => HomepageBlock[]) => void;
@@ -52,7 +60,7 @@ type Drag = { id: string; edge: Edge | null; dx: number; dy: number; from: GridP
  * Where things land is decided in src/lib/homepage/grid.ts; this file only
  * draws it and listens to the mouse and keyboard.
  */
-export function BuilderCanvas({ blocks, cards, selectedId, onSelect, onBlocksChange, onFit }: Props) {
+export function BuilderCanvas({ blocks, cards, site, ruled, empty, selectedId, onSelect, onBlocksChange, onFit }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0); // 0 until measured in the browser
@@ -235,8 +243,8 @@ export function BuilderCanvas({ blocks, cards, selectedId, onSelect, onBlocksCha
             <GridOverlay strong={!!drag} scale={scale} />
             {blocks.length === 0 && (
               <div className="pointer-events-none absolute inset-x-0 top-28 text-center font-sans text-neutral-500">
-                <p className="text-2xl">Empty front page</p>
-                <p className="mt-2 text-base">Use Articles → Add all articles from edition… above to get started.</p>
+                <p className="text-2xl">{empty[0]}</p>
+                <p className="mt-2 text-base">{empty[1]}</p>
               </div>
             )}
             {target && (
@@ -275,7 +283,8 @@ export function BuilderCanvas({ blocks, cards, selectedId, onSelect, onBlocksCha
                   <GridBlock
                     block={b}
                     cards={cards}
-                    rules={moving ? NO_RULES : rules[b.id]}
+                    site={site}
+                    rules={moving || !ruled ? NO_RULES : rules[b.id]}
                     selected={selected}
                     dragging={!!drag}
                     resizing={!!drag?.edge && drag.id === b.id}
@@ -338,6 +347,7 @@ const NO_RULES: BlockRules = { left: false, top: false };
 function blockLabel(b: HomepageBlock, cards: CardMap) {
   if (b.type === "article") return `Story: ${cards[b.articleId]?.title ?? "unavailable"}`;
   if (b.type === "divider") return "Divider";
+  if (isSiteBlock(b)) return SITE_BLOCKS[b.type].label;
   return `${b.type === "heading" ? "Heading" : "Text"}: ${b.text.slice(0, 60)}`;
 }
 
@@ -396,6 +406,7 @@ function ResizeHandles({ scale, sidesOnly }: { scale: number; sidesOnly: boolean
 function GridBlock({
   block,
   cards,
+  site,
   rules,
   selected,
   dragging,
@@ -406,6 +417,7 @@ function GridBlock({
 }: {
   block: HomepageBlock;
   cards: CardMap;
+  site: SiteData;
   rules: BlockRules;
   selected: boolean;
   /** Something on the page is being dragged, so controls stay out of the way. */
@@ -450,7 +462,7 @@ function GridBlock({
               maxLength={200}
               onChange={(e) => onChange({ text: e.target.value })}
               aria-label="Heading text"
-              className="w-full cursor-text bg-transparent font-heading text-xl font-bold leading-7 text-primary outline-none"
+              className={`w-full ${alignClass(block.align)} cursor-text bg-transparent font-heading text-xl font-bold leading-7 text-primary outline-none`}
             />
           </div>
         ) : selected && block.type === "text" ? (
@@ -465,11 +477,14 @@ function GridBlock({
               maxLength={5000}
               onChange={(e) => onChange({ text: e.target.value })}
               aria-label="Text"
-              className="absolute inset-0 block h-full w-full cursor-text resize-none overflow-hidden bg-transparent py-3 font-body text-base leading-relaxed text-ink outline-none"
+              className={`absolute inset-0 block h-full w-full ${alignClass(block.align)} cursor-text resize-none overflow-hidden bg-transparent py-3 font-body text-base leading-relaxed text-ink outline-none`}
             />
           </>
         ) : (
-          <BlockContent block={block} cards={cards} editing />
+          // Links and menus are for visitors. `inert` passes clicks through to the block itself.
+          <div className="h-full" inert={isSiteBlock(block)}>
+            <BlockContent block={block} cards={cards} site={site} editing />
+          </div>
         )}
       </div>
       <RuleLines rules={rules} />
@@ -495,6 +510,11 @@ const SIZES: { value: NonNullable<ArticleBlock["size"]>; label: string }[] = [
 const POSITIONS: { value: NonNullable<ArticleBlock["imagePosition"]>; label: string }[] = [
   { value: "top", label: "Top" },
   { value: "left", label: "Left" },
+  { value: "right", label: "Right" },
+];
+const ALIGNS: { value: Align; label: string }[] = [
+  { value: "left", label: "Left" },
+  { value: "center", label: "Center" },
   { value: "right", label: "Right" },
 ];
 const SHOW_KEYS: { key: keyof ArticleBlock["show"]; label: string }[] = [
@@ -583,6 +603,18 @@ function ControlBar({
       )}
       {(block.type === "heading" || block.type === "text") && (
         <span className="text-xs text-neutral-500">Type directly in the block to edit</span>
+      )}
+
+      {(block.type === "logo" || block.type === "name") && (
+        <Segmented label="Size" options={SIZES} value={block.size ?? "md"} onChange={(size) => onChange({ size })} />
+      )}
+      {block.type !== "article" && block.type !== "divider" && (
+        <Segmented
+          label="Align"
+          options={ALIGNS}
+          value={block.align ?? (isSiteBlock(block) ? "center" : "left")}
+          onChange={(align) => onChange({ align })}
+        />
       )}
 
       {block.type === "divider" && (

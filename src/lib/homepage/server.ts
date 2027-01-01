@@ -1,12 +1,15 @@
 import "server-only";
+import { cache } from "react";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "../db";
 import { articleSummary, type ArticleSummary } from "../queries";
 import { autoArrange, frontPageOrder } from "./arrange";
 import { fitByEstimate } from "./fit";
+import { starterBlocks, type DesignId } from "./designs";
 import { closeGaps } from "./grid";
 import { sanitizeLayout } from "./schema";
 import type { CardArticle, CardMap, HomepageBlock, HomepageLayoutData } from "./types";
+import { getSiteSettings } from "../settings";
 import { articlePathFor } from "../urls";
 
 /** Convert a full article row into the small JSON shape a homepage card needs. */
@@ -108,7 +111,23 @@ export async function getPublicHomepage(): Promise<ResolvedLayout> {
   return resolved;
 }
 
-/** Get (or create) the singleton layout row. */
+/** A design's saved draft, or its starting point if nobody has saved one. */
+export async function getDraft(design: DesignId): Promise<HomepageLayoutData> {
+  const row = await db.homepageLayout.findUnique({ where: { id: design } });
+  if (row || design === "home") return sanitizeLayout(row?.draft);
+  return { blocks: starterBlocks(design, { hasTagline: !!(await getSiteSettings()).tagline }) };
+}
+
+/**
+ * The published header or footer, or null for the original. An empty design
+ * that was published on purpose comes back as [], which shows nothing.
+ */
+export const publishedDesign = cache(async (design: "header" | "footer"): Promise<HomepageBlock[] | null> => {
+  const row = await db.homepageLayout.findUnique({ where: { id: design } });
+  return row?.publishedAt ? sanitizeLayout(row.published).blocks : null;
+});
+
+/** Get (or create) the homepage's layout row. */
 export async function getLayoutRow() {
   const saved = await db.homepageLayout.findUnique({ where: { id: "home" } });
   return saved ?? db.homepageLayout.upsert({ where: { id: "home" }, update: {}, create: { id: "home" } });

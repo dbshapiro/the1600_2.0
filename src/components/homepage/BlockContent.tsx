@@ -1,16 +1,23 @@
 import Link from "next/link";
-import type { CardMap, DividerBlock, HeadingBlock, HomepageBlock, TextBlock } from "@/lib/homepage/types";
+import { SiteBlockContent } from "@/components/site/SiteBlockContent";
+import type { SiteData } from "@/components/site/SiteHeaderView";
+import type { Align, CardMap, DividerBlock, HeadingBlock, HomepageBlock, TextBlock } from "@/lib/homepage/types";
 import { ArticleCard } from "./ArticleCard";
+
+export const alignClass = (align: Align = "left") => ({ left: "text-left", center: "text-center", right: "text-right" })[align];
 
 /** Renders the inside of one homepage block (shared by the site and the builder). */
 export function BlockContent({
   block,
   cards,
+  site,
   editing = false,
   eager = false,
 }: {
   block: HomepageBlock;
   cards: CardMap;
+  /** Needed by blocks that show part of the site, such as the logo. */
+  site?: SiteData;
   editing?: boolean;
   eager?: boolean;
 }) {
@@ -33,6 +40,8 @@ export function BlockContent({
       return <Divider block={block} />;
     case "text":
       return <TextContent block={block} />;
+    default:
+      return site ? <SiteBlockContent block={block} site={site} editing={editing} /> : null;
   }
 }
 
@@ -40,7 +49,7 @@ export function SectionHeading({ block, editing }: { block: HeadingBlock; editin
   const label = block.text || " ";
   return (
     <div className="flex h-full items-start border-t-2 border-primary pt-1.5">
-      <h2 className="font-heading text-xl font-bold leading-7 text-primary">
+      <h2 className={`w-full ${alignClass(block.align)} font-heading text-xl font-bold leading-7 text-primary`}>
         {block.href && !editing ? (
           <Link href={block.href} className="hover:underline">
             {label} <span aria-hidden className="text-accent">›</span>
@@ -70,7 +79,7 @@ export function Divider({ block }: { block: DividerBlock }) {
 /** Wraps exactly like the editor's text box, so a block is the same height while typing as on the site. */
 export function TextContent({ block }: { block: TextBlock }) {
   return (
-    <div className="h-full whitespace-pre-wrap break-words py-3 font-body text-base leading-relaxed text-ink">
+    <div className={`h-full whitespace-pre-wrap break-words py-3 font-body text-base leading-relaxed text-ink ${alignClass(block.align)}`}>
       {block.text}
       {/* Browsers ignore a final line break unless something (here, an invisible character) follows it. */}
       {(!block.text || block.text.endsWith("\n")) && "\u200b"}

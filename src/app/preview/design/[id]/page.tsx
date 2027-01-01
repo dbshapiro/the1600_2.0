@@ -1,0 +1,59 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { PublicHomepage } from "@/components/homepage/PublicHomepage";
+import { SiteFonts } from "@/components/site/SiteFonts";
+import { SiteFooterView } from "@/components/site/SiteFooterView";
+import { getHeaderData } from "@/components/site/SiteHeader";
+import { SiteHeaderView } from "@/components/site/SiteHeaderView";
+import { SiteShell } from "@/components/site/SiteShell";
+import { getAdminOrNull } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { designInfo, isDesignId } from "@/lib/homepage/designs";
+import { getDraft, publishedDesign } from "@/lib/homepage/server";
+import { sanitizeLayout } from "@/lib/homepage/schema";
+import { getSiteSettings, themeCss } from "@/lib/settings";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Design preview", robots: { index: false, follow: false } };
+
+/** The site with the DRAFT header or footer, or a snapshot of one (?snapshot=ID). Outside (site), whose layout adds the published ones. */
+export default async function DesignPreview({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ snapshot?: string }>;
+}) {
+  if (!(await getAdminOrNull("SITE_EDIT"))) notFound();
+  const { id } = await params;
+  if (!isDesignId(id) || id === "home") notFound();
+  const { snapshot: snapshotId } = await searchParams;
+  const snapshot = snapshotId ? await db.homepageSnapshot.findUnique({ where: { id: snapshotId, design: id } }) : null;
+  if (snapshotId && !snapshot) notFound();
+  const [settings, data, draft, header, footer] = await Promise.all([
+    getSiteSettings(),
+    getHeaderData(),
+    snapshot ? sanitizeLayout(snapshot.layout) : getDraft(id),
+    publishedDesign("header"),
+    publishedDesign("footer"),
+  ]);
+  return (
+    <>
+      <SiteFonts settings={settings} />
+      <style href="site-theme" precedence="high">{themeCss(settings)}</style>
+      <div className="sticky top-0 z-50 bg-amber-100 px-4 py-2 text-center font-sans text-sm text-amber-900 shadow-sm">
+        <strong>Preview</strong> · {snapshot ? `Snapshot: ${snapshot.name}` : `Draft ${designInfo(id).noun}`} · not visible to the public.{" "}
+        {/* A plain link, so the editor opens with the newest draft. */}
+        <a href={`/admin/homepage?design=${id}`} className="underline">
+          Back to the editor
+        </a>
+      </div>
+      <SiteShell
+        header={<SiteHeaderView settings={settings} {...data} blocks={id === "header" ? draft.blocks : header} />}
+        footer={<SiteFooterView settings={settings} {...data} blocks={id === "footer" ? draft.blocks : footer} />}
+      >
+        <PublicHomepage />
+      </SiteShell>
+    </>
+  );
+}

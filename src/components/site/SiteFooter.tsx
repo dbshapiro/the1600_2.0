@@ -1,7 +1,9 @@
+import { publishedDesign } from "@/lib/homepage/server";
 import type { SiteSettingsWithLogo } from "@/lib/settings";
-import { navCategories } from "./articles";
 import { SiteFooterView } from "./SiteFooterView";
+import { getHeaderData } from "./SiteHeader";
 
 export async function SiteFooter({ settings }: { settings: SiteSettingsWithLogo }) {
-  return <SiteFooterView settings={settings} categories={await navCategories()} />;
+  const [data, blocks] = await Promise.all([getHeaderData(), publishedDesign("footer")]);
+  return <SiteFooterView settings={settings} {...data} blocks={blocks} />;
 }

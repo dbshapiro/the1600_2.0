@@ -8,7 +8,7 @@ import type { Role, UserAccess } from "@/generated/prisma/enums";
 export const ROLES: { id: Role; label: string; about: string }[] = [
   { id: "QUETTAADMIN", label: "Quettaadmin", about: "Owns the site. Can do everything, and is the only role that can make or change other quettaadmins." },
   { id: "EDIT_SHARE", label: "Edit and sharing", about: "Nearly the same as a quettaadmin: everything below, plus inviting people, changing roles, AI settings and site-wide CSS. Can’t change quettaadmins." },
-  { id: "SITE_EDIT", label: "Site editor", about: "Designs the whole site: theme, fonts and article fields. Can also do everything a homepage and article editor can." },
+  { id: "SITE_EDIT", label: "Site editor", about: "Designs the whole site: header, footer, theme, fonts and article fields. Can also do everything a homepage and article editor can." },
   { id: "EDIT", label: "Homepage and article editor", about: "Writes, imports and publishes articles, and arranges the homepage. Can’t change the rest of the site’s design." },
   { id: "VIEW_DRAFTS", label: "View unpublished drafts only", about: "Reads articles that aren’t published yet. Can’t change anything." },
 ];

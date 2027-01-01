@@ -45,7 +45,7 @@ export function AdminNav({ role }: { role: Role }) {
             href={l.href}
             className={`relative whitespace-nowrap rounded px-3 py-2 ${active ? "bg-neutral-900 text-white" : "hover:bg-neutral-100"}`}
           >
-            {l.label}
+            {l.href === "/admin/homepage" && atLeast(role, "SITE_EDIT") ? "Site editor" : l.label}
             <Pending />
           </Link>
         );

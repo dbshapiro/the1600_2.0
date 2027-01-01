@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { computeRules, readingOrder, type BlockRules } from "@/lib/homepage/arrange";
 import { GRID_GAP_X, GRID_GAP_Y, ROW_HEIGHT, type CardMap, type HomepageBlock } from "@/lib/homepage/types";
+import type { SiteData } from "@/components/site/SiteHeaderView";
 import { BlockContent } from "./BlockContent";
 
 /**
@@ -33,9 +34,18 @@ export function RuleLines({ rules }: { rules: BlockRules }) {
  * Mobile (<768px): the grid turns into a single column in reading order
  * (top-to-bottom, then left-to-right), with a rule between stories.
  */
-export function HomepageGrid({ blocks, cards }: { blocks: HomepageBlock[]; cards: CardMap }) {
+export function HomepageGrid({
+  blocks,
+  cards = {},
+  site,
+}: {
+  blocks: HomepageBlock[];
+  cards?: CardMap;
+  /** For the header and footer, which also have no lines between blocks. */
+  site?: SiteData;
+}) {
   const ordered = readingOrder(blocks);
-  const rules = computeRules(blocks);
+  const rules = site ? null : computeRules(blocks);
   const gridStyle = {
     "--hp-row": `${ROW_HEIGHT}px`,
     "--hp-gap-x": `${GRID_GAP_X}px`,
@@ -51,7 +61,7 @@ export function HomepageGrid({ blocks, cards }: { blocks: HomepageBlock[]; cards
         const prev = ordered[i - 1];
         // On mobile, separate consecutive stories with a rule.
         const mobileRule =
-          !!prev && (b.type === "article" || b.type === "text") && (prev.type === "article" || prev.type === "text");
+          !site && !!prev && (b.type === "article" || b.type === "text") && (prev.type === "article" || prev.type === "text");
         const cellStyle = {
           "--gc": `${b.x + 1} / span ${b.w}`,
           "--gr": `${b.y + 1} / span ${b.h}`,
@@ -66,10 +76,12 @@ export function HomepageGrid({ blocks, cards }: { blocks: HomepageBlock[]; cards
               mobileRule ? "max-md:border-t max-md:border-rule" : "",
             ].join(" ")}
           >
-            <div className="hidden md:contents">
-              <RuleLines rules={rules[b.id]} />
-            </div>
-            <BlockContent block={b} cards={cards} eager={b.y < 12} />
+            {rules && (
+              <div className="hidden md:contents">
+                <RuleLines rules={rules[b.id]} />
+              </div>
+            )}
+            <BlockContent block={b} cards={cards} site={site} eager={b.y < 12} />
           </div>
         );
       })}

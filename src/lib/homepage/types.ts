@@ -42,6 +42,7 @@ export type ArticleCardShow = {
 };
 
 export type CardSize = "sm" | "md" | "lg" | "xl";
+export type Align = "left" | "center" | "right";
 export type ImagePosition = "top" | "left" | "right";
 
 export type ArticleBlock = {
@@ -61,15 +62,26 @@ export type HeadingBlock = {
   text: string;
   /** Optional link, e.g. to a category page. */
   href?: string;
+  align?: Align;
 } & GridPos;
 
 export type DividerStyle = "thin" | "thick" | "double";
 
 export type DividerBlock = { id: string; type: "divider"; style?: DividerStyle } & GridPos;
 
-export type TextBlock = { id: string; type: "text"; text: string } & GridPos;
+export type TextBlock = { id: string; type: "text"; text: string; align?: Align } & GridPos;
 
-export type HomepageBlock = ArticleBlock | HeadingBlock | DividerBlock | TextBlock;
+/** Parts of the site itself, for the header and footer. What each shows is in SiteBlockContent. */
+export type SiteBlockType = "logo" | "name" | "tagline" | "edition" | "menu" | "sections" | "footerText" | "adminLink";
+export type SiteBlock = {
+  id: string;
+  type: SiteBlockType;
+  align?: Align;
+  /** For the logo and the site name. */
+  size?: CardSize;
+} & GridPos;
+
+export type HomepageBlock = ArticleBlock | HeadingBlock | DividerBlock | TextBlock | SiteBlock;
 
 export type HomepageLayoutData = { blocks: HomepageBlock[] };
 

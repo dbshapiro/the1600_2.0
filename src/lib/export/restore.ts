@@ -1,3 +1,4 @@
+import { isDesignId } from "@/lib/homepage/designs";
 import { createHash } from "crypto";
 import { createWriteStream } from "fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "fs/promises";
@@ -182,7 +183,7 @@ export async function restoreArchive(archive: Archive, db: PrismaClient, store: 
     writers: await rows("writers"),
     fields: await rows("fields"),
     site: await readJson<Record<string, unknown> | null>(dir, "data/site.json", null),
-    homepage: await readJson<{ layout: Row | null; snapshots: Row[] } | null>(dir, "data/homepage.json", null),
+    homepage: await readJson<{ layout: Row | null; designs?: Row[]; snapshots: Row[] } | null>(dir, "data/homepage.json", null),
     themes: await readJson<unknown>(dir, "data/themes.json", null),
     fonts: fonts.good,
     fontFiles,
@@ -223,7 +224,7 @@ async function readArticles(dir: string): Promise<ArticleRecord[]> {
 type Data = {
   images: Row[]; editions: Row[]; categories: Row[]; writers: Row[]; fields: Row[]; flags: Row[];
   site: Record<string, unknown> | null;
-  homepage: { layout: Row | null; snapshots: Row[] } | null;
+  homepage: { layout: Row | null; designs?: Row[]; snapshots: Row[] } | null;
   themes: unknown;
   fonts: CheckedFont[];
   fontFiles: Map<string, string>;
@@ -378,15 +379,18 @@ async function loadRows(tx: Prisma.TransactionClient, d: Data, ctx: { fresh: boo
       const site = { ...safe, logoId: image(d.site.logoId) } as Prisma.SiteSettingsUncheckedUpdateInput;
       await tx.siteSettings.upsert({ where: { id: "site" }, update: site, create: { ...(site as object), id: "site" } });
     }
-    if (d.homepage.layout) {
-      const layout = without(d.homepage.layout, "id");
+    // `designs` (the header and footer) isn't in backups made before 2027.
+    const designs = (d.homepage.designs ?? []).filter((r) => isDesignId(r.id) && r.id !== "home");
+    for (const row of [...(d.homepage.layout ? [{ ...d.homepage.layout, id: "home" }] : []), ...designs]) {
+      const layout = without(row, "id");
+      const id = str(row.id);
       await tx.homepageLayout.upsert({
-        where: { id: "home" },
+        where: { id },
         update: layout as unknown as Prisma.HomepageLayoutUpdateInput,
-        create: { ...layout, id: "home" } as unknown as Prisma.HomepageLayoutCreateInput,
+        create: { ...layout, id } as unknown as Prisma.HomepageLayoutCreateInput,
       });
     }
-    notes.push("This site is new, so it also takes on the backup's name, colors, fonts, logo and front page.");
+    notes.push("This site is new, so it also takes on the backup's name, colors, fonts, logo, header, footer and front page.");
     const extra = await tx.category.findMany({ where: { id: { notIn: [...categoryIds.values()] } }, select: { name: true } });
     if (extra.length) notes.push(`These starter sections weren't in the archive. Delete them in Admin → Categories if you don't want them: ${extra.map((c) => c.name).join(", ")}.`);
   } else if (d.homepage) {

@@ -1,24 +1,35 @@
 import Link from "next/link";
-import type { SiteIdentity } from "./SiteHeaderView";
+import { HomepageGrid } from "@/components/homepage/HomepageGrid";
+import type { HomepageBlock } from "@/lib/homepage/types";
+import type { SiteData } from "./SiteHeaderView";
 
 /** What the footer looks like, given its data. Apart from <SiteFooter> for the same reason as <SiteHeaderView>. */
 export function SiteFooterView({
   settings,
-  categories,
-}: {
-  settings: SiteIdentity;
-  categories: { id: string; name: string; slug: string }[];
-}) {
+  edition,
+  items,
+  blocks,
+}: SiteData & { blocks?: HomepageBlock[] | null }) {
+  if (blocks) {
+    if (!blocks.length) return null;
+    return (
+      <footer className="mt-16 overflow-x-clip border-t border-rule bg-site">
+        <div className="mx-auto max-w-[1152px] px-4 py-10">
+          <HomepageGrid blocks={blocks} site={{ settings, edition, items }} />
+        </div>
+      </footer>
+    );
+  }
   return (
     <footer className="mt-16 border-t border-rule bg-site">
       <div className="mx-auto max-w-6xl px-4 py-10 text-center">
         <Link href="/" className="font-heading text-3xl font-bold text-primary">
           {settings.siteName}
         </Link>
-        {categories.length > 0 && (
+        {items.length > 0 && (
           <nav aria-label="Footer" className="mt-5">
             <ul className="flex flex-wrap justify-center gap-x-5 gap-y-2 font-ui text-xs font-semibold tracking-[0.1em] text-primary uppercase">
-              {categories.map((c) => (
+              {items.map((c) => (
                 <li key={c.id}>
                   <Link href={`/category/${c.slug}`} className="hover:text-accent">
                     {c.name}

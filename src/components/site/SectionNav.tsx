@@ -17,7 +17,7 @@ export type NavItem = {
  * and the chevron button toggles them for touch screens. Mobile: a hamburger
  * reveals a vertical list with expandable children.
  */
-export function SectionNav({ items }: { items: NavItem[] }) {
+export function SectionNav({ items, align = "center" }: { items: NavItem[]; align?: "left" | "center" | "right" }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -115,7 +115,9 @@ export function SectionNav({ items }: { items: NavItem[] }) {
       </ul>
 
       {/* Desktop bar */}
-      <ul className="mx-auto hidden max-w-6xl flex-wrap items-center justify-center gap-x-1 px-4 md:flex">
+      <ul
+        className={`mx-auto hidden max-w-6xl flex-wrap items-center gap-x-1 px-4 md:flex ${{ left: "justify-start", center: "justify-center", right: "justify-end" }[align]}`}
+      >
         {items.map((item) => {
           const hasChildren = item.children.length > 0;
           const subId = `${baseId}-d-${item.id}`;

@@ -9,6 +9,8 @@ import {
   newHeading,
   newText,
 } from "@/lib/homepage/arrange";
+import { designInfo, newSiteBlock, SITE_BLOCK_TYPES, SITE_BLOCKS, type DesignId } from "@/lib/homepage/designs";
+import type { SiteData } from "@/components/site/SiteHeaderView";
 import { closeGaps, removeBlock } from "@/lib/homepage/grid";
 import { MenuBar } from "@/components/admin/MenuBar";
 import { itemHandlers, type Menu, type MenuItem } from "@/components/admin/menu-items";
@@ -22,6 +24,7 @@ import {
   loadDraft,
   publishLayout,
   renameSnapshot,
+  resetDesign,
   restoreSnapshot,
   saveDraft,
 } from "./actions";
@@ -44,15 +47,19 @@ const PANELS = {
   clear: { id: "homepage.clear", title: "Clear homepage?", width: "max-w-md" },
   discard: { id: "homepage.discard", title: "Discard changes?", width: "max-w-md" },
   publish: { id: "homepage.publish", title: "Publish homepage?", width: "max-w-md" },
-} satisfies Record<string, { id: ShortcutId; title: string; width: string }>;
+  reset: { title: "Go back to the original?", width: "max-w-md" },
+} satisfies Record<string, { id?: ShortcutId; title: string; width: string }>;
 type Panel = keyof typeof PANELS;
-const opensPanel = (id: string) => Object.values(PANELS).some((p) => p.id === id);
+const opensPanel = (id: string) => Object.values(PANELS).some((p) => "id" in p && p.id === id);
 
 type Status = { kind: "ok" | "error"; text: string } | null;
 
 const serialize = (blocks: HomepageBlock[]) => JSON.stringify({ blocks });
 
 export function HomepageBuilder({
+  design,
+  designs,
+  site,
   initialLayout,
   initialCards,
   initialSnapshots,
@@ -62,6 +69,10 @@ export function HomepageBuilder({
   canEditTheme,
   draftIsLive,
 }: {
+  design: DesignId;
+  /** The ones this person may edit, for the "Designing" menu. */
+  designs: DesignId[];
+  site: SiteData;
   initialLayout: HomepageLayoutData;
   initialCards: CardMap;
   initialSnapshots: SnapshotSummary[];
@@ -72,6 +83,8 @@ export function HomepageBuilder({
   canEditTheme: boolean;
   draftIsLive: boolean;
 }) {
+  const isHome = design === "home";
+  const { label: designLabel, noun } = designInfo(design);
   const [blocks, setBlocks] = useState<HomepageBlock[]>(initialLayout.blocks);
   const [cards, setCards] = useState<CardMap>(initialCards);
   // JSON of the layout as last saved to / loaded from the server. Comparing
@@ -167,7 +180,7 @@ export function HomepageBuilder({
     setBlocks(fitted);
     // With no edits yet, this is a layout that was just opened, so say why it now has unsaved changes.
     if (!dirty) {
-      const text = "Stories were resized to fit their text. Save the draft to keep this.";
+      const text = `${isHome ? "Stories were resized to fit their text." : "Some blocks were resized to fit what’s in them."} Save the draft to keep this.`;
       setStatus((prev) => ({ kind: "ok", text: prev?.kind === "ok" ? `${prev.text} ${text}` : text }));
     }
   }
@@ -211,7 +224,7 @@ export function HomepageBuilder({
     setBlocks(empty);
     setSelectedId(null);
     setPanel(null);
-    setStatus({ kind: "ok", text: "Homepage cleared. This isn’t saved yet." });
+    setStatus({ kind: "ok", text: `${designLabel} cleared. This isn’t saved yet.` });
   }
 
   function undoClear() {
@@ -236,7 +249,7 @@ export function HomepageBuilder({
 
   async function save() {
     const json = currentJson;
-    const r = await run("save", () => saveDraft(layout));
+    const r = await run("save", () => saveDraft(design, layout));
     if (!r) return false;
     if (!r.ok) {
       setStatus({ kind: "error", text: r.error });
@@ -255,13 +268,14 @@ export function HomepageBuilder({
       tab?.close();
       return;
     }
-    if (tab) tab.location.href = "/preview/homepage";
-    else window.location.href = "/preview/homepage";
+    const url = isHome ? "/preview/homepage" : `/preview/design/${design}`;
+    if (tab) tab.location.href = url;
+    else window.location.href = url;
   }
 
   async function publish() {
     const json = currentJson;
-    const r = await run("publish", () => publishLayout(layout));
+    const r = await run("publish", () => publishLayout(design, layout));
     if (!r) return;
     if (!r.ok) return setStatus({ kind: "error", text: r.error });
     setPanel(null);
@@ -269,12 +283,13 @@ export function HomepageBuilder({
     setLiveJson(json);
     setPublishedAt(r.publishedAt);
     setSnapshots(r.snapshots);
-    setStatus({ kind: "ok", text: "Published! The live homepage is updated (a snapshot was saved too)." });
+    setStatus({ kind: "ok", text: `Published! The live ${noun} is updated (a snapshot was saved too).` });
   }
 
   async function discard() {
-    const r = await run("discard", () => loadDraft());
+    const r = await run("discard", () => loadDraft(design));
     if (!r) return;
+    if (!r.ok) return setStatus({ kind: "error", text: r.error });
     setPanel(null);
     mergeCards(r.cards);
     setBlocks(r.layout.blocks);
@@ -284,7 +299,7 @@ export function HomepageBuilder({
   }
 
   async function saveSnapshot(name: string) {
-    const r = await run("snapshot", () => createSnapshot(name, layout));
+    const r = await run("snapshot", () => createSnapshot(design, name, layout));
     if (!r) return;
     if (!r.ok) return setStatus({ kind: "error", text: r.error });
     setSnapshots(r.snapshots);
@@ -331,8 +346,22 @@ export function HomepageBuilder({
     setStatus({ kind: "ok", text: `Homepage exported as ${format.toUpperCase()}. Check your downloads.${r.missingPhotos ? missing : ""}` });
   }
 
+  async function reset() {
+    const r = await run("reset", () => resetDesign(design));
+    if (!r) return;
+    if (!r.ok) return setStatus({ kind: "error", text: r.error });
+    setPanel(null);
+    setBlocks(r.layout.blocks);
+    setSavedJson(serialize(r.layout.blocks));
+    setLiveJson(null);
+    setPublishedAt(null);
+    setSnapshots(r.snapshots);
+    setSelectedId(null);
+    setStatus({ kind: "ok", text: `Visitors see the original ${noun} again. Your design is in File → Manage snapshots.` });
+  }
+
   const latestEdition = editions[0]?.label;
-  const defaultSnapshotName = `${latestEdition ? `${latestEdition} front page` : "Front page"} — ${new Date().toLocaleDateString(
+  const defaultSnapshotName = `${!isHome ? designLabel : latestEdition ? `${latestEdition} front page` : "Front page"} — ${new Date().toLocaleDateString(
     undefined,
     { dateStyle: "medium" },
   )}`;
@@ -344,7 +373,7 @@ export function HomepageBuilder({
   const nothing = blocks.length === 0;
   // Each item's `id` gives it its keyboard shortcut (see src/lib/shortcuts/list.ts).
   // Clear is in the File menu and is also a button beside Publish.
-  const clearItem: MenuItem = { id: "homepage.clear", label: "Clear homepage…", disabled: nothing || !!busy, onSelect: () => openPanel("clear") };
+  const clearItem: MenuItem = { id: "homepage.clear", label: `Clear ${noun}…`, disabled: nothing || !!busy, onSelect: () => openPanel("clear") };
   const menus: Menu[] = [
     {
       label: "File",
@@ -355,21 +384,32 @@ export function HomepageBuilder({
         { id: "homepage.saveSnapshot", label: "Save snapshot…", disabled: !!busy, onSelect: () => openPanel("snapshot") },
         { id: "homepage.manageSnapshots", label: `Manage snapshots (${snapshots.length})…`, onSelect: () => openPanel("snapshots") },
         "separator",
-        { id: "homepage.exportPdf", label: "Export as PDF", disabled: nothing || !!busy, onSelect: () => exportAs("pdf") },
-        { id: "homepage.exportPng", label: "Export as PNG", disabled: nothing || !!busy, onSelect: () => exportAs("png") },
-        { id: "homepage.exportJpg", label: "Export as JPG", disabled: nothing || !!busy, onSelect: () => exportAs("jpg") },
-        "separator",
+        ...(isHome
+          ? ([
+              { id: "homepage.exportPdf", label: "Export as PDF", disabled: nothing || !!busy, onSelect: () => exportAs("pdf") },
+              { id: "homepage.exportPng", label: "Export as PNG", disabled: nothing || !!busy, onSelect: () => exportAs("png") },
+              { id: "homepage.exportJpg", label: "Export as JPG", disabled: nothing || !!busy, onSelect: () => exportAs("jpg") },
+              "separator",
+            ] satisfies MenuItem[])
+          : []),
         { id: "homepage.discard", label: "Discard changes…", disabled: !dirty || !!busy, onSelect: () => openPanel("discard") },
         clearItem,
+        ...(isHome ? [] : [{ label: `Reset to the original ${noun}…`, disabled: !!busy, onSelect: () => openPanel("reset") }]),
       ],
     },
-    {
+    isHome ? {
       label: "Articles",
       items: [
         { id: "homepage.addArticle", label: "Add article…", onSelect: () => openPanel("article") },
         { id: "homepage.addEdition", label: "Add all articles from edition…", onSelect: () => openPanel("edition") },
         { id: "homepage.addCategory", label: "Add all articles from category…", onSelect: () => openPanel("category") },
       ],
+    } : {
+      label: "Add",
+      items: SITE_BLOCK_TYPES.map((type) => ({
+        label: SITE_BLOCKS[type].label,
+        onSelect: () => addBlocks([newSiteBlock(type, layoutBottom(blocks))]),
+      })),
     },
     {
       label: "Cosmetic",
@@ -405,16 +445,34 @@ export function HomepageBuilder({
   return (
     <>
       <div className="rounded-lg border bg-white p-6 text-sm text-neutral-700 lg:hidden">
-        <h1 className="mb-2 text-xl font-semibold">Homepage</h1>
-        The homepage builder needs a wider screen (at least 1024px). Open this page on a laptop or desktop computer.
+        <h1 className="mb-2 text-xl font-semibold">Site editor</h1>
+        The site editor needs a wider screen (at least 1024px). Open this page on a laptop or desktop computer.
       </div>
 
       <div className="hidden space-y-4 lg:block">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h1 className="text-2xl font-semibold">Homepage</h1>
+            <div className="flex items-center gap-3">
+              <h1 className="text-2xl font-semibold">{designLabel}</h1>
+              {designs.length > 1 && (
+                <nav aria-label="What to design" className="flex overflow-hidden rounded border border-neutral-300 text-sm">
+                  {designs.map((d) => (
+                    // Plain links: a full page load makes the browser ask first if there are unsaved changes.
+                    <a
+                      key={d}
+                      href={d === "home" ? "/admin/homepage" : `/admin/homepage?design=${d}`}
+                      aria-current={d === design ? "page" : undefined}
+                      className={`border-r border-neutral-300 px-3 py-1 last:border-r-0 ${d === design ? "bg-neutral-900 text-white" : "bg-white hover:bg-neutral-100"}`}
+                    >
+                      {designInfo(d).label}
+                    </a>
+                  ))}
+                </nav>
+              )}
+            </div>
             <p className="text-sm text-neutral-500">
-              Drag a block to move it. Click it to resize it or change its options. Everything snaps to the grid, and blocks in the way move down. Stories without a photo fit their text.
+              Drag a block to move it. Click it to resize it or change its options. Everything snaps to the grid, and blocks in the way move down.{" "}
+              {isHome ? "Stories without a photo fit their text." : `This ${noun} is on every page. Names, logo and text come from Appearance.`}
             </p>
           </div>
           <div className="flex items-center gap-3 text-sm">
@@ -429,7 +487,9 @@ export function HomepageBuilder({
             <span className={isLive ? "text-green-700" : "text-neutral-500"}>
               {publishedAt
                 ? `${isLive ? "Live" : "Draft differs from live"} · published ${new Date(publishedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`
-                : "Never published (the site shows an automatic layout)"}
+                : isHome
+                  ? "Never published (the site shows an automatic layout)"
+                  : `Not published (visitors see the original ${noun})`}
             </span>
           </div>
         </div>
@@ -437,7 +497,7 @@ export function HomepageBuilder({
         {/* Sticky so the menus stay reachable while scrolling a long page. An open menu goes over a pop-out (z-50) that's in its way. */}
         <div ref={toolbar} className="sticky top-0 z-40 has-aria-expanded:z-60 rounded-lg border bg-white/95 p-1.5 shadow-sm backdrop-blur">
           <div className="flex items-center justify-between">
-            <MenuBar label="Homepage menu" menus={menus} />
+            <MenuBar label="Editor menu" menus={menus} />
             <div className="flex gap-4">
               <button
                 type="button"
@@ -446,7 +506,7 @@ export function HomepageBuilder({
                 disabled={clearItem.disabled}
                 onClick={() => openPanel("clear")}
               >
-                Clear homepage
+                Clear {noun}
               </button>
               <button
                 type="button"
@@ -481,6 +541,9 @@ export function HomepageBuilder({
         <BuilderCanvas
           blocks={blocks}
           cards={cards}
+          site={site}
+          ruled={isHome}
+          empty={isHome ? ["Empty front page", "Use Articles → Add all articles from edition… above to get started."] : [`Empty ${noun}`, "Use the Add menu above to put something here."]}
           selectedId={selectedId}
           onSelect={setSelectedId}
           onBlocksChange={onBlocksChange}
@@ -491,7 +554,7 @@ export function HomepageBuilder({
       {panel && (
         <Popout
           key={panel} // a fresh one when switching between them
-          title={PANELS[panel].title}
+          title={PANELS[panel].title.replace("homepage", noun)}
           width={PANELS[panel].width}
           busy={panelBusy}
           message={!boxActive || status === oldStatus ? null : status}
@@ -536,15 +599,23 @@ export function HomepageBuilder({
             </Confirm>
           )}
           {panel === "clear" && (
-            <Confirm action="Clear homepage" disabled={nothing || !!busy} busy={panelBusy} onConfirm={clearPage} onCancel={closePanel}>
+            <Confirm action={`Clear ${noun}`} disabled={nothing || !!busy} busy={panelBusy} onConfirm={clearPage} onCancel={closePanel}>
               {nothing ? (
                 <p>There’s nothing to clear. The page is already empty.</p>
               ) : (
                 <p>
-                  This removes {blocks.length === 1 ? "the 1 item" : `all ${blocks.length} items`} from the page. Your articles
-                  aren’t deleted, and the live homepage won’t change until you publish.
+                  This removes {blocks.length === 1 ? "the 1 item" : `all ${blocks.length} items`} from the page. {isHome && "Your articles aren’t deleted. "}
+                  The live {noun} won’t change until you publish.
                 </p>
               )}
+            </Confirm>
+          )}
+          {panel === "reset" && (
+            <Confirm action={busy === "reset" ? "Resetting…" : "Use the original"} danger disabled={!!busy} busy={panelBusy} onConfirm={reset} onCancel={closePanel}>
+              <p>
+                Visitors will see the {noun} the site came with, right away. Your last saved draft is kept as a snapshot, so you can
+                bring it back.{dirty && " Changes you haven’t saved will be lost."}
+              </p>
             </Confirm>
           )}
           {panel === "publish" && (
@@ -555,14 +626,18 @@ export function HomepageBuilder({
               onConfirm={publish}
               onCancel={closePanel}
             >
-              {!hasLiveStory && (
+              {!isHome && nothing && <p className="text-amber-700">This is empty, so the site will have no {noun} at all.</p>}
+              {!isHome && design === "header" && !nothing && !blocks.some((b) => b.type === "menu") && (
+                <p className="text-amber-700">There’s no section menu, so visitors will have a harder time finding sections.</p>
+              )}
+              {isHome && !hasLiveStory && (
                 <p className="text-amber-700">
                   There are no published stories on this page, so visitors will see an automatic layout of the newest edition
                   instead.
                 </p>
               )}
               <p>
-                Visitors will see this layout right away. It will be saved as the draft too, and a “Published” snapshot is
+                Visitors will see this {isHome ? "layout" : `${noun} on every page`} right away. It will be saved as the draft too, and a “Published” snapshot is
                 recorded so you can roll back.
               </p>
             </Confirm>

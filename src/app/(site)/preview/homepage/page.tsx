@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getAdminOrNull } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { HomepageGrid } from "@/components/homepage/HomepageGrid";
@@ -28,6 +28,7 @@ export default async function HomepagePreview({
   if (snapshotId) {
     const snap = await db.homepageSnapshot.findUnique({ where: { id: snapshotId } });
     if (!snap) notFound();
+    if (snap.design !== "home") redirect(`/preview/design/${snap.design}?snapshot=${snap.id}`);
     label = `Snapshot: ${snap.name}`;
     json = snap.layout;
   } else {

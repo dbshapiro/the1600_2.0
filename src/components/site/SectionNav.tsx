@@ -13,7 +13,7 @@ export type NavItem = {
 
 /**
  * Section navigation. Desktop (>=768px): horizontal bar; dropdowns open on
- * hover and on keyboard focus purely via CSS (group-hover / group-focus-within),
+ * hover and on keyboard focus purely via CSS (group-hover / group-focus-within, named "section" because the site editor has a "group" of its own around it),
  * and the chevron button toggles them for touch screens. Mobile: a hamburger
  * reveals a vertical list with expandable children.
  */
@@ -53,7 +53,7 @@ export function SectionNav({ items, align = "center" }: { items: NavItem[]; alig
   const linkCls = "font-ui text-[0.8rem] font-semibold tracking-[0.1em] uppercase text-primary hover:text-accent";
 
   return (
-    <nav ref={navRef} aria-label="Sections" className="border-y border-rule">
+    <nav ref={navRef} aria-label="Sections" className="border-y border-rule bg-(--menu-bg)">
       {/* Mobile toggle */}
       <div className="flex items-center justify-between px-4 md:hidden">
         <button
@@ -123,7 +123,7 @@ export function SectionNav({ items, align = "center" }: { items: NavItem[]; alig
           const subId = `${baseId}-d-${item.id}`;
           const expanded = openId === item.id;
           return (
-            <li key={item.id} className="group relative flex items-center">
+            <li key={item.id} className="group/section relative flex items-center">
               <Link
                 href={`/category/${item.slug}`}
                 aria-current={isActive(item.slug) ? "page" : undefined}
@@ -145,7 +145,7 @@ export function SectionNav({ items, align = "center" }: { items: NavItem[]; alig
                   </button>
                   <ul
                     id={subId}
-                    className={`absolute top-full left-1/2 z-30 min-w-48 -translate-x-1/2 border border-rule bg-site py-2 text-left shadow-sm group-focus-within:block group-hover:block ${expanded ? "block" : "hidden"}`}
+                    className={`absolute top-full left-1/2 z-30 min-w-48 -translate-x-1/2 border border-rule bg-site py-2 text-left shadow-sm group-focus-within/section:block group-hover/section:block ${expanded ? "block" : "hidden"}`}
                   >
                     {item.children.map((c) => (
                       <li key={c.id}>

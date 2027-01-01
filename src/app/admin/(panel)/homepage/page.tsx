@@ -4,6 +4,7 @@ import { atLeast } from "@/lib/roles";
 import { SiteFonts } from "@/components/site/SiteFonts";
 import { getSiteSettings, themeCss } from "@/lib/settings";
 import { sanitizeLayout } from "@/lib/homepage/schema";
+import { themeColors } from "@/lib/homepage/colors";
 import { categoryOptions } from "@/lib/articles/options";
 import { DESIGNS, isDesignId, ownDesignId, ownerOf, pageKindOf, roleForDesign, type DesignId } from "@/lib/homepage/designs";
 import { getFieldDefinitions } from "@/lib/queries";
@@ -62,6 +63,7 @@ export default async function HomepageBuilderPage({ searchParams }: { searchPara
         site={{ ...siteData, settings: { siteName, tagline, footerText, logo: logo && { url: logo.url, alt: logo.alt, width: logo.width, height: logo.height } } }}
         page={sample && { ...sample, fields: fields.filter((f) => !f.builtIn).map((f) => ({ key: f.key, label: f.label })) }}
         scopes={scopes}
+        theme={themeColors(settings)}
         initialLayout={draft}
         initialCards={cards}
         initialSnapshots={snapshots}

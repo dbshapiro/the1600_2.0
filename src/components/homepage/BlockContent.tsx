@@ -1,4 +1,6 @@
 import Link from "next/link";
+import type { CSSProperties, ReactNode } from "react";
+import { colorSlots, colorVars } from "@/lib/homepage/colors";
 import { SiteBlockContent } from "@/components/site/SiteBlockContent";
 import { PageBlockContent, type PageParts } from "@/components/site/PageBlockContent";
 import { isPageBlock, type FieldOption, type PageKind } from "@/lib/homepage/designs";
@@ -8,8 +10,29 @@ import { ArticleCard } from "./ArticleCard";
 
 export const alignClass = (align: Align = "left") => ({ left: "text-left", center: "text-center", right: "text-right" })[align];
 
+/** Gives what's inside a block the colors chosen for it. A background gets some room at the sides, so text doesn't touch its edge. */
+export function BlockColors({ block, children }: { block: HomepageBlock; children: ReactNode }) {
+  const vars = colorVars(block.colors, colorSlots(block));
+  if (!vars) return children;
+  const filled = !!block.colors?.bg;
+  // The menu paints its own, because it can be wider than its block. A heading's line runs the whole width, so it has the room inside.
+  const look = !filled || block.type === "menu" ? "" : block.type === "heading" ? "bg-site" : "bg-site px-3";
+  return (
+    <div className={`relative h-full ${look}`} style={{ ...vars, ...(filled && { "--menu-bg": "var(--c-bg)" }) } as CSSProperties}>
+      {children}
+    </div>
+  );
+}
+
+type BlockProps = Parameters<typeof draw>[0];
+
 /** Renders the inside of one homepage block (shared by the site and the builder). */
-export function BlockContent({
+export function BlockContent(props: BlockProps) {
+  const inside = draw(props);
+  return inside && <BlockColors block={props.block}>{inside}</BlockColors>;
+}
+
+function draw({
   block,
   cards,
   site,
@@ -55,10 +78,14 @@ export function BlockContent({
   }
 }
 
+/** The line above a heading is the headline color unless it has its own. Also used while typing one in the editor. */
+export const headingBox = (block: HeadingBlock) =>
+  `flex h-full items-start border-t-2 border-[color:var(--c-line,var(--c-primary))] pt-1.5 ${block.colors?.bg ? "px-3 pb-1.5" : ""}`;
+
 export function SectionHeading({ block, editing }: { block: HeadingBlock; editing?: boolean }) {
   const label = block.text || " ";
   return (
-    <div className="flex h-full items-start border-t-2 border-primary pt-1.5">
+    <div className={headingBox(block)}>
       <h2 className={`w-full ${alignClass(block.align)} font-heading text-xl font-bold leading-7 text-primary`}>
         {block.href && !editing ? (
           <Link href={block.href} className="hover:underline">
@@ -73,9 +100,9 @@ export function SectionHeading({ block, editing }: { block: HeadingBlock; editin
 }
 
 const DIVIDER: Record<NonNullable<DividerBlock["style"]>, string> = {
-  thin: "border-t border-rule",
-  thick: "border-t-[3px] border-primary",
-  double: "border-t-4 border-double border-primary",
+  thin: "border-t border-[color:var(--c-line,var(--c-border))]",
+  thick: "border-t-[3px] border-[color:var(--c-line,var(--c-primary))]",
+  double: "border-t-4 border-double border-[color:var(--c-line,var(--c-primary))]",
 };
 
 export function Divider({ block }: { block: DividerBlock }) {

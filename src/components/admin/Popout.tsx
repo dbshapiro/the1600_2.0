@@ -49,6 +49,7 @@ function lockPage(popout: HTMLElement, locked: boolean) {
 export function Popout({
   title,
   width = "max-w-md",
+  aside = false,
   busy = false,
   message,
   active,
@@ -60,6 +61,8 @@ export function Popout({
 }: {
   title: string;
   width?: string;
+  /** Open at the right of the window instead of the middle, to leave the page in view. */
+  aside?: boolean;
   /** Something is being saved, so it can't be closed yet. */
   busy?: boolean;
   /** What just happened. The page's own messages are hard to see behind this. */
@@ -130,6 +133,7 @@ export function Popout({
       const size = { width: Math.min(box.width ?? el.offsetWidth, window.innerWidth), height: Math.min(box.height ?? el.offsetHeight, window.innerHeight) };
       place(keepInside({ ...box, width: box.width && size.width, height: box.height && size.height }, size, view()));
     };
+    if (aside && !lastBox.has(title)) place({ left: window.innerWidth - el.offsetWidth - 24, top: 96 });
     fit();
     window.addEventListener("resize", fit);
     return () => {

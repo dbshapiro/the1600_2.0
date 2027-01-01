@@ -20,6 +20,14 @@ export const DownloadIcon = () => <Icon d="M12 3v12M7 10l5 5 5-5M4 20h16" />;
 /** An arrow left to a line: move out one level. */
 export const OutdentIcon = () => <Icon d="M4 5v14M21 12H8M13 7l-5 5 5 5" />;
 
+/** A chain link, and a broken one. */
+export const LinkIcon = () => (
+  <Icon d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.8 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.8-1.7" />
+);
+export const UnlinkIcon = () => (
+  <Icon d="M18.8 12.3l1.7-1.8a5 5 0 0 0-7-7l-1.8 1.7M5.2 11.7l-1.7 1.8a5 5 0 0 0 7 7l1.8-1.7M8 2v3M2 8h3M16 19v3M19 16h3" />
+);
+
 /** Classes for a button or link that shows only an icon. Put a <Tip> inside it. */
 export const iconBtn =
   "has-tip relative inline-flex h-8 min-w-8 items-center justify-center rounded text-neutral-500 focus-visible:outline-2 focus-visible:outline-neutral-900 pointer-coarse:h-10 pointer-coarse:min-w-10";

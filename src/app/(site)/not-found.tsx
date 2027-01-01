@@ -4,8 +4,8 @@ import { notFoundParts } from "@/components/site/page-parts";
 import { publishedPage } from "@/lib/homepage/server";
 
 export default async function NotFound() {
-  const blocks = await publishedPage("notFound");
-  if (blocks) return <PageDesign blocks={blocks} parts={notFoundParts()} />;
+  const design = await publishedPage("notFound");
+  if (design) return <PageDesign design={design} parts={notFoundParts()} />;
   return (
     <div className="mx-auto max-w-xl px-4 py-24 text-center">
       <p className="font-ui text-xs font-semibold tracking-[0.16em] text-accent uppercase">404</p>

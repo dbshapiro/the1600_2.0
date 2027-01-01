@@ -4,6 +4,7 @@
 // function. Anyone could call these endpoints directly, so every one checks
 // the admin session first and validates its input.
 
+import { SCHOOL_TIME_ZONE } from "@/lib/articles/dates";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { requireAdmin } from "@/lib/auth";
@@ -28,7 +29,7 @@ const idSchema = z.string().min(1).max(64);
 const nameSchema = z.string().trim().min(1, "Name is required").max(120);
 
 function fmtDate(d = new Date()) {
-  return d.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "America/New_York" });
+  return d.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: SCHOOL_TIME_ZONE });
 }
 
 export async function saveDraft(design: unknown, layout: unknown): Promise<Ok<{ savedAt: string }> | Fail> {

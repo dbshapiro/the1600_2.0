@@ -80,7 +80,7 @@ export async function ArticlePage({ slug, editionSlug, requestedPath }: { slug: 
 export async function ArticleView({ article }: { article: ArticleWithRelations }) {
   const kind = article.categories[0]?.category.type === "GAMES" ? "game" : "article";
   const design = await publishedPage(kind, { kind: "article", itemId: article.id });
-  if (design) return <PageDesign as="article" blocks={design} parts={await articleParts(article)} />;
+  if (design) return <PageDesign as="article" design={design} parts={await articleParts(article)} />;
 
   const fields = await getFieldDefinitions();
   const shown = new Map(fields.map((f) => [f.key, f.showOnArticlePage]));

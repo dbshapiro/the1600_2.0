@@ -28,6 +28,7 @@ export const SHORTCUTS = [
   { id: "homepage.addDivider", group: "Homepage editor", label: "Add divider", keys: "" },
   { id: "homepage.addText", group: "Homepage editor", label: "Add text", keys: "mod+alt+0" }, // Normal text in Google Docs
   { id: "homepage.closeGaps", group: "Homepage editor", label: "Close gaps", keys: "" },
+  { id: "homepage.colors", group: "Homepage editor", label: "Colors", keys: "" },
   { id: "homepage.theme", group: "Homepage editor", label: "Open the theme editor", keys: "" },
 ] as const satisfies readonly { id: string; group: string; label: string; keys: string }[];
 

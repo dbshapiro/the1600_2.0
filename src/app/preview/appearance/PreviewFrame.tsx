@@ -5,7 +5,7 @@ import { PREVIEW_READY, type PreviewLook } from "@/app/admin/(panel)/appearance/
 import { SiteFooterView } from "@/components/site/SiteFooterView";
 import { SiteHeaderView, type HeaderData } from "@/components/site/SiteHeaderView";
 import { SiteShell } from "@/components/site/SiteShell";
-import type { HomepageBlock } from "@/lib/homepage/types";
+import type { HomepageLayoutData } from "@/lib/homepage/types";
 import { themeVars } from "@/lib/theme-vars";
 
 /** Draws the site with the settings the Appearance editor sends. Nothing is stored. */
@@ -15,7 +15,7 @@ export function PreviewFrame({
   header,
   footer,
   children,
-}: HeaderData & { header: HomepageBlock[] | null; footer: HomepageBlock[] | null; children: ReactNode }) {
+}: HeaderData & { header: HomepageLayoutData | null; footer: HomepageLayoutData | null; children: ReactNode }) {
   const [look, setLook] = useState<PreviewLook | null>(null);
 
   useEffect(() => {
@@ -38,8 +38,8 @@ export function PreviewFrame({
       {/* React 19 hoists this <link> into <head>; a new href loads the newly chosen fonts. */}
       <link rel="stylesheet" href={fontsHref([theme.headingFont, theme.bodyFont, theme.uiFont])} precedence="default" />
       <SiteShell
-        header={<SiteHeaderView settings={identity} edition={edition} items={items} blocks={header} />}
-        footer={<SiteFooterView settings={identity} edition={edition} items={items} blocks={footer} />}
+        header={<SiteHeaderView settings={identity} edition={edition} items={items} design={header} />}
+        footer={<SiteFooterView settings={identity} edition={edition} items={items} design={footer} />}
       >
         {children}
       </SiteShell>

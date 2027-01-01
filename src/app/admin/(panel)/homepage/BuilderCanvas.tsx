@@ -1,8 +1,10 @@
 "use client";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { alignClass, BlockContent, TextContent } from "@/components/homepage/BlockContent";
+import { alignClass, BlockColors, BlockContent, headingBox, TextContent } from "@/components/homepage/BlockContent";
 import { popoutIsActive } from "@/components/admin/Popout";
 import { RuleLines } from "@/components/homepage/HomepageGrid";
+import { pageStyle } from "@/components/site/PageColors";
+import type { Colors } from "@/lib/homepage/colors";
 import { computeRules, layoutBottom, type BlockRules } from "@/lib/homepage/arrange";
 import { hasSize, isPageBlock, isSiteBlock, pageBlockLabel, SITE_BLOCKS, type FieldOption, type PageKind } from "@/lib/homepage/designs";
 import { withMoreFields, type PageParts } from "@/components/site/PageBlockContent";
@@ -33,10 +35,12 @@ const minWidth = (b: HomepageBlock) => (b.type === "article" ? 2 : 1);
 /** Grid cells → px on the canvas. */
 const toPx = (p: GridPos) => ({ left: p.x * STEP, top: p.y * ROW_HEIGHT, width: p.w * STEP - GRID_GAP_X, height: p.h * ROW_HEIGHT });
 
-type PageFill = { kind: PageKind; parts: PageParts; fields: FieldOption[] };
+export type PageFill = { kind: PageKind; parts: PageParts; fields: FieldOption[] };
 
 type Props = {
   blocks: HomepageBlock[];
+  /** The whole page's own colors. */
+  colors: Colors | undefined;
   cards: CardMap;
   site: SiteData;
   /** What fills the parts of an article, section… page. Null for the other designs. */
@@ -47,6 +51,8 @@ type Props = {
   empty: [string, string];
   selectedId: string | null;
   onSelect: (id: string | null) => void;
+  /** Open the Colors box for the selected block. */
+  onColors: () => void;
   onBlocksChange: (update: (prev: HomepageBlock[]) => HomepageBlock[]) => void;
   /** Called with the corrected page when some blocks were too short or too tall for their content. */
   onFit: (blocks: HomepageBlock[]) => void;
@@ -65,7 +71,7 @@ type Drag = { id: string; edge: Edge | null; dx: number; dy: number; from: GridP
  * Where things land is decided in src/lib/homepage/grid.ts; this file only
  * draws it and listens to the mouse and keyboard.
  */
-export function BuilderCanvas({ blocks, cards, site, page: pageFill, ruled, empty, selectedId, onSelect, onBlocksChange, onFit }: Props) {
+export function BuilderCanvas({ blocks, colors, cards, site, page: pageFill, ruled, empty, selectedId, onSelect, onColors, onBlocksChange, onFit }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0); // 0 until measured in the browser
@@ -235,6 +241,7 @@ export function BuilderCanvas({ blocks, cards, site, page: pageFill, ruled, empt
         <div
           className={`hp-theme absolute left-0 top-0 origin-top-left select-none bg-site font-body text-ink ${drag ? (drag.edge ? "" : "cursor-grabbing") : ""}`}
           style={{
+            ...pageStyle(colors),
             width: CANVAS_WIDTH + PAD_X * 2,
             height: innerHeight,
             padding: `${PAD_TOP}px ${PAD_X}px 24px`,
@@ -297,6 +304,7 @@ export function BuilderCanvas({ blocks, cards, site, page: pageFill, ruled, empt
                     resizing={!!drag?.edge && drag.id === b.id}
                     scale={scale}
                     onChange={(patch) => changeBlock(b.id, patch)}
+                    onColors={onColors}
                     onRemove={() => {
                       onBlocksChange((prev) => removeBlock(prev, b.id));
                       onSelect(null);
@@ -351,7 +359,7 @@ function measureRows(paper: HTMLElement): Record<string, number> {
 
 const NO_RULES: BlockRules = { left: false, top: false };
 
-function blockLabel(b: HomepageBlock, cards: CardMap, page: PageFill | null) {
+export function blockLabel(b: HomepageBlock, cards: CardMap, page: PageFill | null) {
   if (b.type === "article") return `Story: ${cards[b.articleId]?.title ?? "unavailable"}`;
   if (b.type === "divider") return "Divider";
   if (isSiteBlock(b)) return SITE_BLOCKS[b.type].label;
@@ -422,6 +430,7 @@ function GridBlock({
   resizing,
   scale,
   onChange,
+  onColors,
   onRemove,
 }: {
   block: HomepageBlock;
@@ -435,6 +444,7 @@ function GridBlock({
   resizing: boolean;
   scale: number;
   onChange: (patch: Partial<HomepageBlock>) => void;
+  onColors: () => void;
   onRemove: () => void;
 }) {
   const card = block.type === "article" ? cards[block.articleId] : undefined;
@@ -465,18 +475,20 @@ function GridBlock({
         ].join(" ")}
       >
         {selected && block.type === "heading" ? (
-          <div className="flex h-full items-start border-t-2 border-primary pt-1.5">
-            <input
-              autoFocus
-              value={block.text}
-              maxLength={200}
-              onChange={(e) => onChange({ text: e.target.value })}
-              aria-label="Heading text"
-              className={`w-full ${alignClass(block.align)} cursor-text bg-transparent font-heading text-xl font-bold leading-7 text-primary outline-none`}
-            />
-          </div>
+          <BlockColors block={block}>
+            <div className={headingBox(block)}>
+              <input
+                autoFocus
+                value={block.text}
+                maxLength={200}
+                onChange={(e) => onChange({ text: e.target.value })}
+                aria-label="Heading text"
+                className={`w-full ${alignClass(block.align)} cursor-text bg-transparent font-heading text-xl font-bold leading-7 text-primary outline-none`}
+              />
+            </div>
+          </BlockColors>
         ) : selected && block.type === "text" ? (
-          <>
+          <BlockColors block={block}>
             {/* Hidden copy of the text: a textarea can't size itself to its contents, so this is what gets measured. */}
             <div className="invisible h-full" aria-hidden>
               <TextContent block={block} />
@@ -487,9 +499,9 @@ function GridBlock({
               maxLength={5000}
               onChange={(e) => onChange({ text: e.target.value })}
               aria-label="Text"
-              className={`absolute inset-0 block h-full w-full ${alignClass(block.align)} cursor-text resize-none overflow-hidden bg-transparent py-3 font-body text-base leading-relaxed text-ink outline-none`}
+              className={`absolute inset-0 block h-full w-full ${alignClass(block.align)} cursor-text resize-none overflow-hidden bg-transparent py-3 font-body text-base leading-relaxed text-ink outline-none ${block.colors?.bg ? "px-3" : ""}`}
             />
-          </>
+          </BlockColors>
         ) : (
           // Links and menus are for visitors. `inert` passes clicks through to the block itself.
           <div className="h-full" inert={isSiteBlock(block) || isPageBlock(block)}>
@@ -503,7 +515,7 @@ function GridBlock({
         <>
           <ResizeHandles scale={scale} sidesOnly={fitsText(block, cards)} />
           <div ref={bar} className="absolute bottom-full z-20 mb-3 origin-bottom-left" style={{ ...counterScale, left: barLeft, width: "max-content", maxWidth: CANVAS_WIDTH * scale }}>
-            <ControlBar name={isPageBlock(block) ? blockLabel(block, cards, page) : undefined} block={block} onChange={onChange} onRemove={onRemove} href={card?.href} />
+            <ControlBar name={isPageBlock(block) ? blockLabel(block, cards, page) : undefined} block={block} onChange={onChange} onColors={onColors} onRemove={onRemove} href={card?.href} />
           </div>
         </>
       )}
@@ -543,6 +555,7 @@ function ControlBar({
   name,
   block,
   onChange,
+  onColors,
   onRemove,
   href,
 }: {
@@ -550,6 +563,7 @@ function ControlBar({
   name?: string;
   block: HomepageBlock;
   onChange: (patch: Partial<HomepageBlock>) => void;
+  onColors: () => void;
   onRemove: () => void;
   href?: string;
 }) {
@@ -644,6 +658,9 @@ function ControlBar({
         />
       )}
 
+      <button type="button" onClick={onColors} className="rounded border border-neutral-300 px-2 py-1 text-xs text-neutral-700 hover:bg-neutral-100">
+        Colors…
+      </button>
       <button
         type="button"
         onClick={onRemove}

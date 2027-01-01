@@ -34,6 +34,13 @@ body {
   color: #222222;
 }
 
+/* A page with its own colors fills the space between the header and the footer. */
+main:has(> .page-colors) { display: flex; flex-direction: column; }
+.page-colors { flex: 1 0 auto; }
+/* The gap above the footer would show the theme's background, so the page takes it over. */
+main:has(> .page-colors) + footer { margin-top: 0; }
+main > .page-colors { padding-bottom: 4rem; }
+
 /* Rich-text output (article body, citations) */
 .prose-article {
   font-family: var(--f-body);

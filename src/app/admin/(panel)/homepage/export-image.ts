@@ -1,6 +1,6 @@
 import { closeGaps } from "@/lib/homepage/grid";
 import { jpegToPdf } from "@/lib/homepage/jpeg-pdf";
-import type { CardMap, HomepageBlock } from "@/lib/homepage/types";
+import type { CardMap, HomepageLayoutData } from "@/lib/homepage/types";
 import { EXPORT_DRAWN, EXPORT_READY, EXPORT_URL, type ExportLayout } from "./export-message";
 
 /**
@@ -22,7 +22,7 @@ const WIDTH = 1200;
 /** Browsers refuse canvases bigger than about this. */
 const MAX_SIDE = 16_000;
 
-export async function exportHomepage(format: ExportFormat, blocks: HomepageBlock[], cards: CardMap): Promise<{ missingPhotos: number }> {
+export async function exportHomepage(format: ExportFormat, { blocks, colors }: HomepageLayoutData, cards: CardMap): Promise<{ missingPhotos: number }> {
   // Leave out unavailable stories, as the public page does.
   const visible = blocks.filter((b) => b.type !== "article" || cards[b.articleId]);
   const page = visible.length < blocks.length ? closeGaps(visible) : visible;
@@ -32,7 +32,7 @@ export async function exportHomepage(format: ExportFormat, blocks: HomepageBlock
   frame.tabIndex = -1;
   frame.style.cssText = `position:fixed;left:-20000px;top:0;width:${WIDTH}px;height:900px;border:0`;
   try {
-    await drawInFrame(frame, { type: "homepage-export-layout", blocks: page, cards });
+    await drawInFrame(frame, { type: "homepage-export-layout", blocks: page, colors, cards });
     const { svg, height, missingPhotos } = await pageToSvg(frame.contentDocument!, frame.contentWindow!);
     const canvas = await paint(svg, height);
     const image = await new Promise<Blob | null>((done) => canvas.toBlob(done, format === "png" ? "image/png" : "image/jpeg", 0.92));

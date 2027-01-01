@@ -20,6 +20,7 @@ import {
   type DesignId,
   type FieldOption,
 } from "@/lib/homepage/designs";
+import { colorSlots, PAGE_SLOTS, withColor, type ColorChoice, type ColorRole, type Colors, type ThemeColors } from "@/lib/homepage/colors";
 import type { PageSample } from "@/components/site/page-sample";
 import type { SiteData } from "@/components/site/SiteHeaderView";
 import { closeGaps, removeBlock } from "@/lib/homepage/grid";
@@ -42,7 +43,8 @@ import {
 import { AddManyPanel, type CategoryOption, type EditionOption } from "./AddManyPanel";
 import { SnapshotNamePanel } from "./AddPanels";
 import { ArticlePicker } from "./ArticlePicker";
-import { BuilderCanvas } from "./BuilderCanvas";
+import { blockLabel, BuilderCanvas } from "./BuilderCanvas";
+import { ColorsPanel, type ColorScope } from "./ColorsPanel";
 import type { ExportFormat } from "./export-image";
 import { SnapshotsPanel } from "./SnapshotsPanel";
 import type { SnapshotSummary } from "./snapshots";
@@ -55,6 +57,7 @@ const PANELS = {
   category: { id: "homepage.addCategory", title: "Add all articles", width: "max-w-xl" },
   snapshot: { id: "homepage.saveSnapshot", title: "Save snapshot", width: "max-w-md" },
   snapshots: { id: "homepage.manageSnapshots", title: "Snapshots", width: "max-w-3xl" },
+  colors: { id: "homepage.colors", title: "Colors", width: "max-w-md" },
   clear: { id: "homepage.clear", title: "Clear homepage?", width: "max-w-md" },
   discard: { id: "homepage.discard", title: "Discard changes?", width: "max-w-md" },
   publish: { id: "homepage.publish", title: "Publish homepage?", width: "max-w-md" },
@@ -65,7 +68,7 @@ const opensPanel = (id: string) => Object.values(PANELS).some((p) => "id" in p &
 
 type Status = { kind: "ok" | "error"; text: string } | null;
 
-const serialize = (blocks: HomepageBlock[]) => JSON.stringify({ blocks });
+const serialize = ({ blocks, colors }: HomepageLayoutData) => JSON.stringify({ blocks, colors });
 
 export function HomepageBuilder({
   design,
@@ -73,6 +76,7 @@ export function HomepageBuilder({
   site,
   page,
   scopes,
+  theme,
   initialLayout,
   initialCards,
   initialSnapshots,
@@ -90,6 +94,8 @@ export function HomepageBuilder({
   page: (PageSample & { fields: FieldOption[] }) | null;
   /** Whether this design is for every article or section, or just one. */
   scopes: { id: DesignId; label: string }[];
+  /** The live theme's colors, to choose from. */
+  theme: ThemeColors;
   initialLayout: HomepageLayoutData;
   initialCards: CardMap;
   initialSnapshots: SnapshotSummary[];
@@ -105,12 +111,14 @@ export function HomepageBuilder({
   const owner = ownerOf(design);
   const appliesTo = !page ? "on every page" : owner ? `for just this ${owner.kind}` : page.kind === "notFound" ? "" : `for every ${page.kind}`;
   const [blocks, setBlocks] = useState<HomepageBlock[]>(initialLayout.blocks);
+  const [colors, setColors] = useState<Colors | undefined>(initialLayout.colors); // the whole page's
+  const [colorScope, setColorScope] = useState<ColorScope>("block");
   const [cards, setCards] = useState<CardMap>(initialCards);
   // JSON of the layout as last saved to / loaded from the server. Comparing
   // against it tells us whether there are unsaved changes.
-  const [savedJson, setSavedJson] = useState(() => serialize(initialLayout.blocks));
+  const [savedJson, setSavedJson] = useState(() => serialize(initialLayout));
   const [liveJson, setLiveJson] = useState<string | null>(() =>
-    draftIsLive ? serialize(initialLayout.blocks) : null,
+    draftIsLive ? serialize(initialLayout) : null,
   );
   const [publishedAt, setPublishedAt] = useState(initialPublishedAt);
   const [snapshots, setSnapshots] = useState(initialSnapshots);
@@ -130,13 +138,13 @@ export function HomepageBuilder({
   const scrollTo = useRef<string | null>(null);
   const toolbar = useRef<HTMLDivElement>(null);
 
-  const currentJson = serialize(blocks);
+  const currentJson = serialize({ blocks, colors });
   const dirty = currentJson !== savedJson;
   // Saving the draft and exporting start outside the pop-outs, so they don't hold one open.
   const panelBusy = !!busy && busy !== "save" && busy !== "export";
   const canUndoClear = cleared?.empty === blocks;
   const hasGaps = useMemo(() => closeGaps(blocks).some((b, i) => b !== blocks[i]), [blocks]);
-  const layout = useMemo<HomepageLayoutData>(() => ({ blocks }), [blocks]);
+  const layout = useMemo<HomepageLayoutData>(() => ({ blocks, colors }), [blocks, colors]);
   const onPage = useMemo(
     () => new Set(blocks.flatMap((b) => (b.type === "article" ? [b.articleId] : []))),
     [blocks],
@@ -199,8 +207,8 @@ export function HomepageBuilder({
     setBlocks(fitted);
     if (page) {
       // Visitors' pages stretch to fit by themselves, so a height here only reflects the example: not a change to save.
-      if (!dirty) setSavedJson(serialize(fitted));
-      if (liveJson === currentJson) setLiveJson(serialize(fitted));
+      if (!dirty) setSavedJson(serialize({ blocks: fitted, colors }));
+      if (liveJson === currentJson) setLiveJson(serialize({ blocks: fitted, colors }));
       return;
     }
     // With no edits yet, this is a layout that was just opened, so say why it now has unsaved changes.
@@ -240,6 +248,19 @@ export function HomepageBuilder({
     const text = `Added ${items.length} articles at the bottom of the page. Drag and resize to taste, then Save draft.`;
     // One new card is easy to see (it's selected), so it only clears the last message.
     setStatus(items.length > 1 ? { kind: "ok", text } : null);
+  }
+
+  const selected = blocks.find((b) => b.id === selectedId);
+  const scope: ColorScope = selected ? colorScope : "page";
+
+  function openColors(of: ColorScope) {
+    setColorScope(of);
+    openPanel("colors");
+  }
+
+  function changeColor(role: ColorRole, choice: ColorChoice | undefined) {
+    if (scope === "page") setColors((prev) => withColor(prev, role, choice));
+    else setBlocks((prev) => prev.map((b) => (b.id === selectedId ? { ...b, colors: withColor(b.colors, role, choice) } : b)));
   }
 
   /** Empties the canvas only. Like any other edit, nothing is stored until Save draft or Publish. */
@@ -318,7 +339,8 @@ export function HomepageBuilder({
     setPanel(null);
     mergeCards(r.cards);
     setBlocks(r.layout.blocks);
-    setSavedJson(serialize(r.layout.blocks));
+    setColors(r.layout.colors);
+    setSavedJson(serialize(r.layout));
     setSelectedId(null);
     setStatus({ kind: "ok", text: "Changes discarded. Showing the last saved draft." });
   }
@@ -338,7 +360,8 @@ export function HomepageBuilder({
     if (!r.ok) return setStatus({ kind: "error", text: r.error });
     mergeCards(r.cards);
     setBlocks(r.layout.blocks);
-    setSavedJson(serialize(r.layout.blocks));
+    setColors(r.layout.colors);
+    setSavedJson(serialize(r.layout));
     setSelectedId(null);
     setPanel(null);
     setStatus({ kind: "ok", text: "Snapshot restored to the draft. Publish to make it live." });
@@ -364,7 +387,7 @@ export function HomepageBuilder({
     const r = await run("export", async () => {
       // Loaded only when used, so the editor itself opens faster.
       const { exportHomepage } = await import("./export-image");
-      return exportHomepage(format, blocks, cards);
+      return exportHomepage(format, layout, cards);
     });
     if (!r) return;
     const missing = r.missingPhotos === 1 ? " 1 photo couldn’t be loaded and is blank." : ` ${r.missingPhotos} photos couldn’t be loaded and are blank.`;
@@ -377,7 +400,8 @@ export function HomepageBuilder({
     if (!r.ok) return setStatus({ kind: "error", text: r.error });
     setPanel(null);
     setBlocks(r.layout.blocks);
-    setSavedJson(serialize(r.layout.blocks));
+    setColors(r.layout.colors);
+    setSavedJson(serialize(r.layout));
     setLiveJson(null);
     setPublishedAt(null);
     setSnapshots(r.snapshots);
@@ -416,7 +440,8 @@ export function HomepageBuilder({
     disabled: onPage,
     onSelect: () => addBlocks([make()]),
   });
-  const menus: Menu[] = [    {
+  const menus: Menu[] = [
+    {
       label: "File",
       items: [
         { id: "homepage.save", label: "Save draft", disabled: !dirty || !!busy, onSelect: save },
@@ -472,6 +497,7 @@ export function HomepageBuilder({
         { id: "homepage.addDivider", label: "Add divider", onSelect: () => addBlocks([newDivider(layoutBottom(blocks))]) },
         { id: "homepage.addText", label: "Add text", onSelect: () => addBlocks([newText(layoutBottom(blocks))]) },
         "separator",
+        { id: "homepage.colors", label: "Colors…", onSelect: () => openColors(selected ? "block" : "page") },
         { id: "homepage.closeGaps", label: "Close gaps", disabled: !hasGaps, onSelect: () => setBlocks((prev) => closeGaps(prev)) },
         "separator",
         // In a new tab, so unsaved changes here aren't lost.
@@ -621,13 +647,18 @@ export function HomepageBuilder({
 
         <BuilderCanvas
           blocks={blocks}
+          colors={colors}
           cards={cards}
           site={site}
           page={page}
           ruled={isHome}
           empty={isHome ? ["Empty front page", "Use Articles → Add all articles from edition… above to get started."] : [`Empty ${noun}`, "Use the Add menu above to put something here."]}
           selectedId={selectedId}
-          onSelect={setSelectedId}
+          onSelect={(id) => {
+            setSelectedId(id);
+            if (id) setColorScope("block"); // with the Colors box open, it moves to what was just clicked
+          }}
+          onColors={() => openColors("block")}
           onBlocksChange={onBlocksChange}
           onFit={onFit}
         />
@@ -638,6 +669,7 @@ export function HomepageBuilder({
           key={panel} // a fresh one when switching between them
           title={PANELS[panel].title.replace("homepage", noun)}
           width={PANELS[panel].width}
+          aside={panel === "colors"}
           busy={panelBusy}
           message={!boxActive || status === oldStatus ? null : status}
           active={boxActive}
@@ -658,6 +690,19 @@ export function HomepageBuilder({
             />
           )}
           {panel === "article" && <ArticlePicker onAdd={addArticles} onPage={onPage} room={MAX_BLOCKS - blocks.length} />}
+          {panel === "colors" && (
+            <ColorsPanel
+              scope={scope}
+              onScope={setColorScope}
+              blockName={selected ? blockLabel(selected, cards, page) : null}
+              pageName={noun}
+              slots={scope === "page" ? PAGE_SLOTS : colorSlots(selected!)}
+              colors={scope === "page" ? colors : selected!.colors}
+              inherited={scope === "page" ? undefined : colors}
+              theme={theme}
+              onChange={changeColor}
+            />
+          )}
           {panel === "snapshot" && (
             <SnapshotNamePanel defaultName={defaultSnapshotName} busy={!!busy} onSave={saveSnapshot} onClose={closePanel} />
           )}

@@ -4,6 +4,6 @@ import { SiteFooterView } from "./SiteFooterView";
 import { getHeaderData } from "./SiteHeader";
 
 export async function SiteFooter({ settings }: { settings: SiteSettingsWithLogo }) {
-  const [data, blocks] = await Promise.all([getHeaderData(), publishedDesign("footer")]);
-  return <SiteFooterView settings={settings} {...data} blocks={blocks} />;
+  const [data, design] = await Promise.all([getHeaderData(), publishedDesign("footer")]);
+  return <SiteFooterView settings={settings} {...data} design={design} />;
 }

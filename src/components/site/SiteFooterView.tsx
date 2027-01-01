@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { HomepageGrid } from "@/components/homepage/HomepageGrid";
-import type { HomepageBlock } from "@/lib/homepage/types";
+import type { HomepageLayoutData } from "@/lib/homepage/types";
+import { pageStyle } from "./PageColors";
 import type { SiteData } from "./SiteHeaderView";
 
 /** What the footer looks like, given its data. Apart from <SiteFooter> for the same reason as <SiteHeaderView>. */
@@ -8,14 +9,14 @@ export function SiteFooterView({
   settings,
   edition,
   items,
-  blocks,
-}: SiteData & { blocks?: HomepageBlock[] | null }) {
-  if (blocks) {
-    if (!blocks.length) return null;
+  design,
+}: SiteData & { design?: HomepageLayoutData | null }) {
+  if (design) {
+    if (!design.blocks.length) return null;
     return (
-      <footer className="mt-16 overflow-x-clip border-t border-rule bg-site">
+      <footer className="mt-16 overflow-x-clip border-t border-rule bg-site" style={pageStyle(design.colors)}>
         <div className="mx-auto max-w-[1152px] px-4 py-10">
-          <HomepageGrid blocks={blocks} site={{ settings, edition, items }} />
+          <HomepageGrid blocks={design.blocks} site={{ settings, edition, items }} />
         </div>
       </footer>
     );

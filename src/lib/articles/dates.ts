@@ -4,7 +4,7 @@
  * site, the exports and scripts/rebuild_website.py, so nobody sees a
  * different day because of where they (or the server) are.
  */
-const SCHOOL_TIME_ZONE = "America/Los_Angeles";
+export const SCHOOL_TIME_ZONE = "America/Los_Angeles";
 
 /** The day a publication date falls on, as "2026-12-30"; null if there's no date. */
 export function dayOf(date: Date | null | undefined): string | null {

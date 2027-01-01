@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { EXPORT_DRAWN, EXPORT_READY, type ExportLayout } from "@/app/admin/(panel)/homepage/export-message";
+import { PageColors } from "@/components/site/PageColors";
 import { HomepageGrid } from "@/components/homepage/HomepageGrid";
 
 /** Draws the layout the homepage editor sends, saved or not. */
@@ -29,8 +30,10 @@ export function ExportFrame() {
 
   if (!layout) return null;
   return (
-    <div className="mx-auto max-w-[1152px] px-4 py-6">
-      <HomepageGrid blocks={layout.blocks} cards={layout.cards} />
-    </div>
+    <PageColors colors={layout.colors}>
+      <div className="mx-auto max-w-[1152px] px-4 py-6">
+        <HomepageGrid blocks={layout.blocks} cards={layout.cards} />
+      </div>
+    </PageColors>
   );
 }

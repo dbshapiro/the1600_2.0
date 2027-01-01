@@ -5,6 +5,8 @@
  * This file is imported by both server and client code, so keep it free of
  * server-only imports.
  */
+import type { Colors } from "./colors";
+
 export const GRID_COLUMNS = 12;
 export const ROW_HEIGHT = 40; // px per grid row unit
 /** Tallest a single block may be, in rows. */
@@ -31,6 +33,8 @@ export const GRID_GAP_Y = 0;
 export const CANVAS_WIDTH = 1120;
 
 export type GridPos = { x: number; y: number; w: number; h: number };
+/** What every block has. */
+type BlockBase = GridPos & { colors?: Colors };
 
 export type ArticleCardShow = {
   title: boolean;
@@ -54,7 +58,7 @@ export type ArticleBlock = {
   size?: CardSize;
   /** Where the image sits relative to the text. */
   imagePosition?: ImagePosition;
-} & GridPos;
+} & BlockBase;
 
 export type HeadingBlock = {
   id: string;
@@ -63,13 +67,13 @@ export type HeadingBlock = {
   /** Optional link, e.g. to a category page. */
   href?: string;
   align?: Align;
-} & GridPos;
+} & BlockBase;
 
 export type DividerStyle = "thin" | "thick" | "double";
 
-export type DividerBlock = { id: string; type: "divider"; style?: DividerStyle } & GridPos;
+export type DividerBlock = { id: string; type: "divider"; style?: DividerStyle } & BlockBase;
 
-export type TextBlock = { id: string; type: "text"; text: string; align?: Align } & GridPos;
+export type TextBlock = { id: string; type: "text"; text: string; align?: Align } & BlockBase;
 
 /** Parts of the site itself, for the header and footer. What each shows is in SiteBlockContent. */
 export type SiteBlockType = "logo" | "name" | "tagline" | "edition" | "menu" | "sections" | "footerText" | "adminLink";
@@ -79,7 +83,7 @@ export type SiteBlock = {
   align?: Align;
   /** For the logo and the site name. */
   size?: CardSize;
-} & GridPos;
+} & BlockBase;
 
 /** Parts of an article, game, section, edition, writer or "not found" page. Which page has which is in designs.ts. */
 export type PageBlockType =
@@ -106,11 +110,12 @@ export type PageBlock = {
   size?: CardSize;
   /** For "pageField": the key of the custom article field it shows. */
   field?: string;
-} & GridPos;
+} & BlockBase;
 
 export type HomepageBlock = ArticleBlock | HeadingBlock | DividerBlock | TextBlock | SiteBlock | PageBlock;
 
-export type HomepageLayoutData = { blocks: HomepageBlock[] };
+/** `colors` are for the whole page, header or footer. */
+export type HomepageLayoutData = { blocks: HomepageBlock[]; colors?: Colors };
 
 export const DEFAULT_SHOW: ArticleCardShow = { title: true, subtitle: true, byline: true, image: true, kicker: true };
 

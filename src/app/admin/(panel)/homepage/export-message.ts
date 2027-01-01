@@ -1,4 +1,4 @@
-import type { CardMap, HomepageBlock } from "@/lib/homepage/types";
+import type { CardMap, HomepageLayoutData } from "@/lib/homepage/types";
 
 // Exporting draws the page in a hidden <iframe> (src/app/preview/export). The
 // editor and that page talk with window.postMessage:
@@ -9,4 +9,4 @@ import type { CardMap, HomepageBlock } from "@/lib/homepage/types";
 export const EXPORT_URL = "/preview/export";
 export const EXPORT_READY = "homepage-export-ready";
 export const EXPORT_DRAWN = "homepage-export-drawn";
-export type ExportLayout = { type: "homepage-export-layout"; blocks: HomepageBlock[]; cards: CardMap };
+export type ExportLayout = { type: "homepage-export-layout"; cards: CardMap } & HomepageLayoutData;

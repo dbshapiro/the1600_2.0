@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { HomepageGrid } from "@/components/homepage/HomepageGrid";
-import type { HomepageBlock } from "@/lib/homepage/types";
+import type { HomepageLayoutData } from "@/lib/homepage/types";
 import { MediaImage, type MediaLike } from "./MediaImage";
+import { pageStyle } from "./PageColors";
 import { SectionNav, type NavItem } from "./SectionNav";
 
 /** The parts of the site settings that show as text or a picture. */
@@ -16,16 +17,16 @@ export type SiteData = HeaderData & { settings: SiteIdentity };
  * which reads the database, so the Appearance preview can draw the same header
  * in the browser with settings that aren't saved yet.
  *
- * `blocks` is a header made in the site editor. Without one, this is the original.
+ * `design` is a header made in the site editor. Without one, this is the original.
  */
-export function SiteHeaderView({ settings, edition, items, blocks }: SiteData & { blocks?: HomepageBlock[] | null }) {
-  if (blocks) {
-    if (!blocks.length) return null;
+export function SiteHeaderView({ settings, edition, items, design }: SiteData & { design?: HomepageLayoutData | null }) {
+  if (design) {
+    if (!design.blocks.length) return null;
     return (
       // Clipped sideways only: the menu's lines reach the edges of the window, and its dropdowns hang below.
-      <header className="overflow-x-clip bg-site">
+      <header className="overflow-x-clip bg-site" style={pageStyle(design.colors)}>
         <div className="mx-auto max-w-[1152px] px-4 pt-5">
-          <HomepageGrid blocks={blocks} site={{ settings, edition, items }} />
+          <HomepageGrid blocks={design.blocks} site={{ settings, edition, items }} />
         </div>
       </header>
     );

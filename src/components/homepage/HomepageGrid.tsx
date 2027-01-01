@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { computeRules, readingOrder, type BlockRules } from "@/lib/homepage/arrange";
+import { computeRules, layoutBottom, readingOrder, type BlockRules } from "@/lib/homepage/arrange";
 import { GRID_GAP_X, GRID_GAP_Y, ROW_HEIGHT, type CardMap, type HomepageBlock } from "@/lib/homepage/types";
 import type { SiteData } from "@/components/site/SiteHeaderView";
 import { BlockContent } from "./BlockContent";
@@ -46,7 +46,13 @@ export function HomepageGrid({
 }) {
   const ordered = readingOrder(blocks);
   const rules = site ? null : computeRules(blocks);
+  // A menu along the bottom of the header is rounded up to whole rows. Let its last row be only as tall as it
+  // needs, or the header's background would show as a strip between the menu and the page.
+  const bottom = layoutBottom(blocks);
+  const last = blocks.filter((b) => b.y + b.h === bottom);
+  const endsWithMenu = !!site && bottom > 1 && last.every((b) => b.type === "menu" && b.h <= 2);
   const gridStyle = {
+    ...(endsWithMenu && { gridTemplateRows: `repeat(${bottom - 1}, minmax(var(--hp-row), auto)) auto` }),
     "--hp-row": `${ROW_HEIGHT}px`,
     "--hp-gap-x": `${GRID_GAP_X}px`,
     "--hp-gap-y": `${GRID_GAP_Y}px`,

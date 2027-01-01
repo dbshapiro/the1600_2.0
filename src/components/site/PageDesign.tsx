@@ -3,18 +3,21 @@ import { BlockContent } from "@/components/homepage/BlockContent";
 import { isPageBlock } from "@/lib/homepage/designs";
 import { flow, type Band, type Column } from "@/lib/homepage/flow";
 import { removeBlock } from "@/lib/homepage/grid";
-import { GRID_GAP_X, ROW_HEIGHT, type HomepageBlock } from "@/lib/homepage/types";
+import { GRID_GAP_X, ROW_HEIGHT, type HomepageBlock, type HomepageLayoutData } from "@/lib/homepage/types";
+import { PageColors } from "./PageColors";
 import { partKey, withMoreFields, type PageParts } from "./PageBlockContent";
 
 /** A page made in the site editor, filled with one article, section… See flow.ts for how it stretches. */
-export function PageDesign({ blocks, parts, as: Tag = "div" }: { blocks: HomepageBlock[]; parts: PageParts; as?: "div" | "article" }) {
+export function PageDesign({ design: { blocks, colors }, parts, as: Tag = "div" }: { design: HomepageLayoutData; parts: PageParts; as?: "div" | "article" }) {
   parts = withMoreFields(parts, blocks);
   // An article without, say, a subtitle has no hole where one would be.
   const shown = blocks.filter((b) => isPageBlock(b) && !parts[partKey(b)]).reduce((rest, b) => removeBlock(rest, b.id), blocks);
   return (
-    <Tag className="mx-auto max-w-[1152px] px-4 pt-6 pb-12">
-      <Bands bands={flow(shown)} x={0} w={12} parts={parts} />
-    </Tag>
+    <PageColors colors={colors}>
+      <Tag className="mx-auto w-full max-w-[1152px] px-4 pt-6 pb-12">
+        <Bands bands={flow(shown)} x={0} w={12} parts={parts} />
+      </Tag>
+    </PageColors>
   );
 }
 

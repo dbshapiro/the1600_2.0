@@ -30,8 +30,8 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   if (!category) notFound();
 
   const page = parsePage((await searchParams).page);
-  const blocks = await publishedPage("section", { kind: "section", itemId: category.id });
-  if (blocks) return <PageDesign blocks={blocks} parts={await sectionParts(category, page)} />;
+  const design = await publishedPage("section", { kind: "section", itemId: category.id });
+  if (design) return <PageDesign design={design} parts={await sectionParts(category, page)} />;
   const { articles, pageCount } = await sectionArticles(category.id, page);
   const isGames = category.type === "GAMES";
 

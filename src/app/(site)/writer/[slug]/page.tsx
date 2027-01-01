@@ -36,8 +36,8 @@ export default async function WriterPage({ params, searchParams }: Props) {
   if (!writer) notFound();
 
   const page = parsePage((await searchParams).page);
-  const blocks = await publishedPage("writer");
-  if (blocks) return <PageDesign blocks={blocks} parts={await writerParts(writer, page)} />;
+  const design = await publishedPage("writer");
+  if (design) return <PageDesign design={design} parts={await writerParts(writer, page)} />;
   const { articles, pageCount, total } = await listArticles({ writers: { some: { writerId: writer.id } } }, page);
 
   return (

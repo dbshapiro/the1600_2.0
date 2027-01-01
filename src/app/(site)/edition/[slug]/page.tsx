@@ -30,8 +30,8 @@ export default async function EditionPage({ params }: Props) {
   const edition = await getEdition(slug);
   if (!edition) notFound();
 
-  const blocks = await publishedPage("edition");
-  if (blocks) return <PageDesign blocks={blocks} parts={await editionParts(edition)} />;
+  const design = await publishedPage("edition");
+  if (design) return <PageDesign design={design} parts={await editionParts(edition)} />;
   const { groups, total } = await editionArticles(edition.id);
 
   return (

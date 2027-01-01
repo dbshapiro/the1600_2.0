@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { COLOR_ROLES, THEME_COLORS, type ColorRole } from "./colors";
 import { designInfo, mayHold, PAGE_BLOCK_TYPES, type DesignId } from "./designs";
 import { GRID_COLUMNS, MAX_BLOCK_ROWS, MAX_BLOCKS, type HomepageBlock, type HomepageLayoutData } from "./types";
 
@@ -18,7 +19,14 @@ const blockId = z
   .max(64)
   .regex(/^[A-Za-z0-9_-]+$/, "Invalid block id");
 
+const color = z
+  .object({ hex: z.string().regex(/^#[0-9a-f]{6}$/i, "Colors must look like #1a2b3c").toLowerCase(), theme: z.enum(THEME_COLORS).optional(), linked: z.boolean().optional() })
+  .optional();
+const colors = z.object(Object.fromEntries(COLOR_ROLES.map((r) => [r, color])) as Record<ColorRole, typeof color>).optional();
+
+/** What every block has: a place on the grid, and maybe its own colors. */
 const position = {
+  colors,
   x: z.number().int().min(0).max(GRID_COLUMNS - 1),
   y: z.number().int().min(0).max(10_000),
   w: z.number().int().min(1).max(GRID_COLUMNS),
@@ -97,7 +105,7 @@ export const blockSchema = z
   .refine((b) => b.x + b.w <= GRID_COLUMNS, { message: "Block extends past the right edge of the grid" });
 
 export const layoutSchema = z
-  .object({ blocks: z.array(blockSchema).max(MAX_BLOCKS) })
+  .object({ blocks: z.array(blockSchema).max(MAX_BLOCKS), colors })
   .superRefine((layout, ctx) => {
     const seen = new Set<string>();
     for (const b of layout.blocks) {
@@ -143,5 +151,6 @@ export function sanitizeLayout(json: unknown): HomepageLayoutData {
       blocks.push(r.data);
     }
   }
-  return { blocks };
+  const page = colors.safeParse((json as { colors?: unknown } | null)?.colors);
+  return { blocks, ...(page.data && { colors: page.data }) };
 }

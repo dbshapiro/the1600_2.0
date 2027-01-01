@@ -53,11 +53,11 @@ export default async function DesignPreview({
         </a>
       </div>
       <SiteShell
-        header={<SiteHeaderView settings={settings} {...data} blocks={id === "header" ? draft.blocks : header} />}
-        footer={<SiteFooterView settings={settings} {...data} blocks={id === "footer" ? draft.blocks : footer} />}
+        header={<SiteHeaderView settings={settings} {...data} design={id === "header" ? draft : header} />}
+        footer={<SiteFooterView settings={settings} {...data} design={id === "footer" ? draft : footer} />}
       >
         {sample ? (
-          <PageDesign as={sample.kind === "article" || sample.kind === "game" ? "article" : "div"} blocks={draft.blocks} parts={sample.parts} />
+          <PageDesign as={sample.kind === "article" || sample.kind === "game" ? "article" : "div"} design={draft} parts={sample.parts} />
         ) : (
           <PublicHomepage />
         )}

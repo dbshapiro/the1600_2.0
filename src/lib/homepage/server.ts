@@ -44,7 +44,7 @@ export function articleIdsOf(blocks: readonly HomepageBlock[]) {
   return blocks.flatMap((b) => (b.type === "article" ? [b.articleId] : []));
 }
 
-export type ResolvedLayout = { blocks: HomepageBlock[]; cards: CardMap };
+export type ResolvedLayout = HomepageLayoutData & { cards: CardMap };
 
 /**
  * Prepare a stored layout for display: drop article blocks whose article is
@@ -53,11 +53,11 @@ export type ResolvedLayout = { blocks: HomepageBlock[]; cards: CardMap };
  * has lost its photo since the layout was saved shrinks to about its text.
  */
 export async function resolveLayout(json: unknown): Promise<ResolvedLayout> {
-  const { blocks } = sanitizeLayout(json);
+  const { blocks, colors } = sanitizeLayout(json);
   const cards = await loadCards(articleIdsOf(blocks));
   const visible = blocks.filter((b) => b.type !== "article" || cards[b.articleId]);
   const placed = visible.length < blocks.length ? closeGaps(visible) : visible;
-  return { blocks: fitByEstimate(placed, cards, { onlyLoose: true }), cards };
+  return { blocks: fitByEstimate(placed, cards, { onlyLoose: true }), colors, cards };
 }
 
 /** Published articles that match, newest first, as cards. */
@@ -107,7 +107,7 @@ export async function getPublicHomepage(): Promise<ResolvedLayout> {
   const resolved = await resolveLayout(row?.published);
   // A layout with no live stories (never published, or every story since
   // unpublished) would be a blank front page, so use the automatic one.
-  if (!resolved.blocks.some((b) => b.type === "article")) return fallbackHomepage();
+  if (!resolved.blocks.some((b) => b.type === "article")) return { ...(await fallbackHomepage()), colors: resolved.colors };
   return resolved;
 }
 
@@ -121,7 +121,7 @@ export async function getDraft(design: DesignId): Promise<HomepageLayoutData> {
     // A page's own design starts as what visitors see there now: the shared design, if there is one.
     start = owner.kind === "article" && (await isGame(owner.itemId)) ? "game" : owner.kind;
     const shared = await publishedPage(start as PageKind);
-    if (shared) return { blocks: shared };
+    if (shared) return shared;
   }
   const [settings, fields] = await Promise.all([getSiteSettings(), pageKindOf(start) ? getFieldDefinitions() : []]);
   return {
@@ -141,20 +141,20 @@ async function isGame(articleId: string) {
  * The published design for a page, or null for the original. One made for just
  * this article or section comes first, then the one all of them share.
  */
-export async function publishedPage(kind: PageKind, own?: { kind: OwnKind; itemId: string }): Promise<HomepageBlock[] | null> {
+export async function publishedPage(kind: PageKind, own?: { kind: OwnKind; itemId: string }): Promise<HomepageLayoutData | null> {
   const ids = [...(own ? [ownDesignId(own.kind, own.itemId)] : []), kind];
   const rows = await db.homepageLayout.findMany({ where: { id: { in: ids }, publishedAt: { not: null } } });
   const row = ids.map((id) => rows.find((r) => r.id === id)).find(Boolean);
-  return row ? sanitizeLayout(row.published).blocks : null;
+  return row ? sanitizeLayout(row.published) : null;
 }
 
 /**
  * The published header or footer, or null for the original. An empty design
- * that was published on purpose comes back as [], which shows nothing.
+ * that was published on purpose comes back with no blocks, which shows nothing.
  */
-export const publishedDesign = cache(async (design: "header" | "footer"): Promise<HomepageBlock[] | null> => {
+export const publishedDesign = cache(async (design: "header" | "footer"): Promise<HomepageLayoutData | null> => {
   const row = await db.homepageLayout.findUnique({ where: { id: design } });
-  return row?.publishedAt ? sanitizeLayout(row.published).blocks : null;
+  return row?.publishedAt ? sanitizeLayout(row.published) : null;
 });
 
 /** Get (or create) the homepage's layout row. */

@@ -12,7 +12,9 @@ import {
 import { closeGaps, removeBlock } from "@/lib/homepage/grid";
 import { MenuBar } from "@/components/admin/MenuBar";
 import { itemHandlers, type Menu, type MenuItem } from "@/components/admin/menu-items";
+import { Popout, PopoutButtons, popoutIsOpen } from "@/components/admin/Popout";
 import { useKeysFor, useShortcuts } from "@/components/admin/Shortcuts";
+import { btnPrimary, btnSecondary } from "@/components/admin/ui";
 import { MAX_BLOCKS, type CardArticle, type CardMap, type HomepageBlock, type HomepageLayoutData } from "@/lib/homepage/types";
 import {
   createSnapshot,
@@ -30,13 +32,25 @@ import { BuilderCanvas } from "./BuilderCanvas";
 import type { ExportFormat } from "./export-image";
 import { SnapshotsPanel } from "./SnapshotsPanel";
 import type { SnapshotSummary } from "./snapshots";
+import type { ShortcutId } from "@/lib/shortcuts/list";
 
-type Panel = "edition" | "category" | "article" | "snapshot" | "snapshots" | "clear" | "discard" | "publish" | null;
+// The pop-outs. `id` is the menu item (and so the keyboard shortcut) that opens each one.
+const PANELS = {
+  article: { id: "homepage.addArticle", title: "Add articles", width: "max-w-3xl" },
+  edition: { id: "homepage.addEdition", title: "Add all articles", width: "max-w-xl" },
+  category: { id: "homepage.addCategory", title: "Add all articles", width: "max-w-xl" },
+  snapshot: { id: "homepage.saveSnapshot", title: "Save snapshot", width: "max-w-md" },
+  snapshots: { id: "homepage.manageSnapshots", title: "Snapshots", width: "max-w-3xl" },
+  clear: { id: "homepage.clear", title: "Clear homepage?", width: "max-w-md" },
+  discard: { id: "homepage.discard", title: "Discard changes?", width: "max-w-md" },
+  publish: { id: "homepage.publish", title: "Publish homepage?", width: "max-w-md" },
+} satisfies Record<string, { id: ShortcutId; title: string; width: string }>;
+type Panel = keyof typeof PANELS;
+const opensPanel = (id: string) => Object.values(PANELS).some((p) => p.id === id);
+
 type Status = { kind: "ok" | "error"; text: string } | null;
 
 const serialize = (blocks: HomepageBlock[]) => JSON.stringify({ blocks });
-const btn = "rounded border border-neutral-300 bg-white px-3 py-1.5 text-sm hover:bg-neutral-50 disabled:opacity-50";
-const primary = "rounded bg-neutral-900 px-3 py-1.5 text-sm text-white hover:bg-neutral-700 disabled:opacity-50";
 
 export function HomepageBuilder({
   initialLayout,
@@ -66,8 +80,10 @@ export function HomepageBuilder({
   const [publishedAt, setPublishedAt] = useState(initialPublishedAt);
   const [snapshots, setSnapshots] = useState(initialSnapshots);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [panel, setPanel] = useState<Panel>(null);
+  const [panel, setPanel] = useState<Panel | null>(null);
   const [status, setStatus] = useState<Status>(null);
+  // The message already showing when a pop-out opened. Only newer ones are repeated inside it.
+  const [oldStatus, setOldStatus] = useState<Status>(null);
   const [busy, setBusy] = useState<string | null>(null);
   // Set by "Clear homepage" so it can be undone. `empty` is the exact array the
   // clear put on the canvas: any later change (add, load, restore, discard)
@@ -76,10 +92,11 @@ export function HomepageBuilder({
   const keysFor = useKeysFor();
   const scrollTo = useRef<string | null>(null);
   const toolbar = useRef<HTMLDivElement>(null);
-  const panelBox = useRef<HTMLDivElement>(null);
 
   const currentJson = serialize(blocks);
   const dirty = currentJson !== savedJson;
+  // Saving the draft and exporting start outside the pop-outs, so they don't hold one open.
+  const panelBusy = !!busy && busy !== "save" && busy !== "export";
   const canUndoClear = cleared?.empty === blocks;
   const hasGaps = useMemo(() => closeGaps(blocks).some((b, i) => b !== blocks[i]), [blocks]);
   const layout = useMemo<HomepageLayoutData>(() => ({ blocks }), [blocks]);
@@ -102,7 +119,7 @@ export function HomepageBuilder({
   // Delete removes the selected block; Escape deselects. Ignored while typing.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || popoutIsOpen()) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;
       if (e.key === "Escape") setSelectedId(null);
@@ -116,16 +133,11 @@ export function HomepageBuilder({
     return () => window.removeEventListener("keydown", onKey);
   }, [selectedId]);
 
-  // Move the keyboard into a box when it opens, unless one of its fields already took it.
-  useEffect(() => {
-    if (panel && !panelBox.current?.contains(document.activeElement)) panelBox.current?.focus();
-  }, [panel]);
-
-  function openPanel(next: Exclude<Panel, null>) {
+  /** Also switches straight from one pop-out to another, when its keys are pressed. */
+  function openPanel(next: Panel) {
+    if (panel && panelBusy) return;
     setPanel(next);
-    // Already open, so the effect above won't run: bring the keyboard back to it.
-    const box = panelBox.current;
-    if (next === panel && box && !box.contains(document.activeElement)) (box.querySelector<HTMLElement>("input, select") ?? box).focus();
+    setOldStatus(status);
   }
 
   // After adding a block, scroll it into view.
@@ -238,9 +250,9 @@ export function HomepageBuilder({
   async function publish() {
     const json = currentJson;
     const r = await run("publish", () => publishLayout(layout));
-    setPanel(null);
     if (!r) return;
     if (!r.ok) return setStatus({ kind: "error", text: r.error });
+    setPanel(null);
     setSavedJson(json);
     setLiveJson(json);
     setPublishedAt(r.publishedAt);
@@ -250,8 +262,8 @@ export function HomepageBuilder({
 
   async function discard() {
     const r = await run("discard", () => loadDraft());
-    setPanel(null);
     if (!r) return;
+    setPanel(null);
     mergeCards(r.cards);
     setBlocks(r.layout.blocks);
     setSavedJson(serialize(r.layout.blocks));
@@ -261,12 +273,11 @@ export function HomepageBuilder({
 
   async function saveSnapshot(name: string) {
     const r = await run("snapshot", () => createSnapshot(name, layout));
-    if (!r) return "Could not save the snapshot";
-    if (!r.ok) return r.error;
+    if (!r) return;
+    if (!r.ok) return setStatus({ kind: "error", text: r.error });
     setSnapshots(r.snapshots);
     setPanel("snapshots");
     setStatus({ kind: "ok", text: `Snapshot “${name.trim()}” saved.` });
-    return null;
   }
 
   async function restore(id: string) {
@@ -283,14 +294,17 @@ export function HomepageBuilder({
 
   async function rename(id: string, name: string) {
     const r = await run("rename", () => renameSnapshot(id, name));
-    if (r?.ok) setSnapshots(r.snapshots);
-    else if (r) setStatus({ kind: "error", text: r.error });
+    if (!r) return false;
+    if (r.ok) setSnapshots(r.snapshots);
+    setStatus(r.ok ? { kind: "ok", text: "Snapshot renamed." } : { kind: "error", text: r.error });
+    return r.ok;
   }
 
   async function remove(id: string) {
     const r = await run("delete", () => deleteSnapshot(id));
-    if (r?.ok) setSnapshots(r.snapshots);
-    else if (r) setStatus({ kind: "error", text: r.error });
+    if (!r) return;
+    if (r.ok) setSnapshots(r.snapshots);
+    setStatus(r.ok ? { kind: "ok", text: "Snapshot deleted." } : { kind: "error", text: r.error });
   }
 
   /** Saves the page as it is on the canvas now, whether or not it's saved or published. */
@@ -361,7 +375,12 @@ export function HomepageBuilder({
   const publishKeys = keysFor("homepage.publish");
   // In a narrow window the editor is hidden, so its keys shouldn't change a page nobody can see.
   const isShown = () => !!toolbar.current?.offsetParent;
-  useShortcuts(itemHandlers([...menus.flatMap((m) => m.items), publishItem], isShown));
+  // Over a pop-out, only the keys that open another one work. The rest would change or save a page that's out of reach.
+  const keyItems = [...menus.flatMap((m) => m.items), publishItem].map((item) =>
+    panel && item !== "separator" && item.id && !opensPanel(item.id) ? { ...item, disabled: true } : item,
+  );
+  useShortcuts(itemHandlers(keyItems, isShown));
+  const closePanel = () => setPanel(null);
 
   return (
     <>
@@ -401,118 +420,15 @@ export function HomepageBuilder({
             <MenuBar label="Homepage menu" menus={menus} />
             <button
               type="button"
-              className={primary}
+              className="rounded bg-neutral-900 px-3 py-1.5 text-sm text-white hover:bg-neutral-700 disabled:opacity-50"
               title={publishKeys || undefined}
-              disabled={!!busy}
-              onClick={() => (panel === "publish" ? setPanel(null) : openPanel("publish"))}
+              // Not while a pop-out is busy: it's out of reach then, and couldn't be given focus back.
+              disabled={!!busy && !panelBusy}
+              onClick={() => openPanel("publish")}
             >
-              {busy === "publish" ? "Publishing…" : "Publish"}
+              Publish
             </button>
           </div>
-
-          {panel && (
-            <div
-              ref={panelBox}
-              tabIndex={-1}
-              className={`relative mt-2 max-h-[70vh] overflow-y-auto rounded-md border border-neutral-200 bg-neutral-50 p-3 pr-10 outline-none ${panel === "snapshots" || panel === "article" ? "max-w-3xl" : "max-w-xl"}`}
-              onKeyDown={(e) => {
-                if (e.metaKey || e.ctrlKey) return; // let shortcuts through
-                e.stopPropagation(); // Delete and the arrows would change the selected block
-                if (e.key === "Escape") setPanel(null);
-              }}
-            >
-              <button
-                type="button"
-                aria-label="Close"
-                className="absolute right-2 top-2 rounded px-2 py-0.5 text-neutral-500 hover:bg-neutral-200"
-                onClick={() => setPanel(null)}
-              >
-                ✕
-              </button>
-              {(panel === "edition" || panel === "category") && (
-                <AddManyPanel
-                  key={panel} // a fresh box when switching between the two menu items
-                  startWith={panel}
-                  editions={editions}
-                  categories={categories}
-                  blockCount={blocks.length}
-                  onPage={onPage}
-                  onAdd={addMany}
-                  onClose={() => setPanel(null)}
-                />
-              )}
-              {panel === "article" && <ArticlePicker onAdd={addArticles} onPage={onPage} room={MAX_BLOCKS - blocks.length} />}
-              {panel === "snapshot" && (
-                <SnapshotNamePanel
-                  defaultName={defaultSnapshotName}
-                  onSave={saveSnapshot}
-                  onClose={() => setPanel(null)}
-                />
-              )}
-              {panel === "snapshots" && (
-                <div className="space-y-2">
-                  <h2 className="text-sm font-semibold text-neutral-700">Snapshots</h2>
-                  <SnapshotsPanel snapshots={snapshots} dirty={dirty} onRestore={restore} onRename={rename} onDelete={remove} />
-                </div>
-              )}
-              {panel === "discard" && (
-                <div className="space-y-2 text-sm">
-                  <p>Go back to the last saved draft? Everything you’ve changed since then will be lost.</p>
-                  <div className="flex gap-2">
-                    <button type="button" className={primary} disabled={!dirty || !!busy} onClick={discard}>
-                      Discard changes
-                    </button>
-                    <button type="button" className={btn} onClick={() => setPanel(null)}>
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              )}
-              {panel === "clear" && (
-                <div className="space-y-2 text-sm">
-                  <p>
-                    Remove {blocks.length === 1 ? "the 1 item" : `all ${blocks.length} items`} from this page? Your
-                    articles aren’t deleted, and the live homepage won’t change until you publish.
-                  </p>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      className={primary}
-                      disabled={blocks.length === 0 || !!busy}
-                      onClick={clearPage}
-                    >
-                      Clear homepage
-                    </button>
-                    <button type="button" className={btn} onClick={() => setPanel(null)}>
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              )}
-              {panel === "publish" && (
-                <div className="space-y-2 text-sm">
-                  {!hasLiveStory && (
-                    <p className="text-amber-700">
-                      There are no published stories on this page, so visitors will see an automatic layout of the
-                      newest edition instead.
-                    </p>
-                  )}
-                  <p>
-                    Make this layout the live homepage? It will be saved as the draft too, and a “Published” snapshot
-                    is recorded so you can roll back.
-                  </p>
-                  <div className="flex gap-2">
-                    <button type="button" className={primary} disabled={!!busy} onClick={publish}>
-                      {busy === "publish" ? "Publishing…" : "Publish now"}
-                    </button>
-                    <button type="button" className={btn} onClick={() => setPanel(null)}>
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
 
           {(busy === "save" || busy === "export") && (
             <p className="mt-1.5 px-2 text-sm text-neutral-500" role="status">
@@ -540,6 +456,115 @@ export function HomepageBuilder({
           onFit={onFit}
         />
       </div>
+
+      {panel && (
+        <Popout
+          key={panel} // a fresh one when switching between them
+          title={PANELS[panel].title}
+          width={PANELS[panel].width}
+          busy={panelBusy}
+          message={status === oldStatus ? null : status}
+          onClose={closePanel}
+        >
+          {(panel === "edition" || panel === "category") && (
+            <AddManyPanel
+              startWith={panel}
+              editions={editions}
+              categories={categories}
+              blockCount={blocks.length}
+              onPage={onPage}
+              onAdd={addMany}
+              onClose={closePanel}
+            />
+          )}
+          {panel === "article" && <ArticlePicker onAdd={addArticles} onPage={onPage} room={MAX_BLOCKS - blocks.length} />}
+          {panel === "snapshot" && (
+            <SnapshotNamePanel defaultName={defaultSnapshotName} busy={panelBusy} onSave={saveSnapshot} onClose={closePanel} />
+          )}
+          {panel === "snapshots" && (
+            <SnapshotsPanel snapshots={snapshots} dirty={dirty} onRestore={restore} onRename={rename} onDelete={remove} />
+          )}
+          {panel === "discard" && (
+            <Confirm
+              action={busy === "discard" ? "Discarding…" : "Discard changes"}
+              danger
+              disabled={!dirty || !!busy}
+              busy={panelBusy}
+              onConfirm={discard}
+              onCancel={closePanel}
+            >
+              <p>This goes back to the last saved draft. Everything you’ve changed since then will be lost.</p>
+            </Confirm>
+          )}
+          {panel === "clear" && (
+            <Confirm action="Clear homepage" disabled={nothing || !!busy} busy={panelBusy} onConfirm={clearPage} onCancel={closePanel}>
+              <p>
+                This removes {blocks.length === 1 ? "the 1 item" : `all ${blocks.length} items`} from the page. Your articles
+                aren’t deleted, and the live homepage won’t change until you publish.
+              </p>
+            </Confirm>
+          )}
+          {panel === "publish" && (
+            <Confirm
+              action={busy === "publish" ? "Publishing…" : "Publish now"}
+              disabled={!!busy}
+              busy={panelBusy}
+              onConfirm={publish}
+              onCancel={closePanel}
+            >
+              {!hasLiveStory && (
+                <p className="text-amber-700">
+                  There are no published stories on this page, so visitors will see an automatic layout of the newest edition
+                  instead.
+                </p>
+              )}
+              <p>
+                Visitors will see this layout right away. It will be saved as the draft too, and a “Published” snapshot is
+                recorded so you can roll back.
+              </p>
+            </Confirm>
+          )}
+        </Popout>
+      )}
     </>
+  );
+}
+
+/** What's inside a pop-out that asks "are you sure?". The keyboard starts on Cancel. */
+function Confirm({
+  children,
+  action,
+  danger = false,
+  disabled,
+  busy,
+  onConfirm,
+  onCancel,
+}: {
+  children: React.ReactNode;
+  action: string;
+  /** Red, for something that can't be undone. */
+  danger?: boolean;
+  disabled: boolean;
+  busy: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="space-y-2">
+      {children}
+      <PopoutButtons>
+        <button type="button" data-focus className={btnSecondary} disabled={busy} onClick={onCancel}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className={danger ? "rounded bg-red-700 px-4 py-2 text-sm text-white hover:bg-red-800 disabled:opacity-50" : btnPrimary}
+          disabled={disabled}
+          onClick={onConfirm}
+        >
+          {action}
+        </button>
+      </PopoutButtons>
+    </div>
   );
 }

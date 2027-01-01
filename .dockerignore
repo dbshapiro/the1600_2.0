@@ -11,3 +11,6 @@ public/uploads
 Example pdf uploads
 coverage
 *.tsbuildinfo
+
+# keys, such as the Google service account's
+secrets

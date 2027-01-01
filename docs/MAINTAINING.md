@@ -40,7 +40,8 @@ See README.md. In short, two programs must be running:
 
 Backups don't contain admin logins or AI keys. After restoring to a new server,
 sign in with the `ADMIN_EMAIL` and `ADMIN_PASSWORD` from its settings and
-re-enter the AI key.
+re-enter the AI key. People in the Google Group get in as usual; anyone who was
+invited has to be invited again.
 
 ## Where to change things
 
@@ -57,6 +58,7 @@ admin. A folder under `src/app` is a web address, and its `page.tsx` is the page
 | AI providers | `src/lib/ai/` |
 | Homepage grid | `src/lib/homepage/`, `src/components/homepage/` |
 | Keyboard shortcuts | `src/lib/shortcuts/list.ts` (add one there), `src/components/admin/Shortcuts.tsx` |
+| Who can sign in | `src/lib/people.ts`, `src/lib/google/`; setup in [GOOGLE-SIGN-IN.md](GOOGLE-SIGN-IN.md) |
 | Fonts | `src/lib/fonts/`, `public/fonts/`, `scripts/update-fonts.ts` |
 | Export, backup, restore | `src/lib/export/`, `scripts/` |
 

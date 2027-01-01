@@ -36,6 +36,14 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change-me-please}
       # Leave empty to have one generated and stored in the app-data volume.
       SESSION_SECRET: ${SESSION_SECRET:-}
+      # Sign in with school Google accounts: see docs/GOOGLE-SIGN-IN.md.
+      SITE_URL: ${SITE_URL:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_DOMAIN: ${GOOGLE_DOMAIN:-}
+      GOOGLE_GROUP: ${GOOGLE_GROUP:-}
+      GOOGLE_SERVICE_ACCOUNT: ${GOOGLE_SERVICE_ACCOUNT:-}
+      PASSWORD_LOGIN: ${PASSWORD_LOGIN:-}
       # Optional AI for PDF/Word imports. Normally chosen in Admin → AI settings
       # (keys entered there are stored encrypted); these are fallbacks.
       # Without any AI, imports still work using the built-in layout rules.
@@ -55,6 +63,7 @@ services:
       # Set to "true" once the site is served over HTTPS.
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
     volumes:
+      - ./secrets:/run/the1600:ro # the Google service account's key, if used
       - app-data:/data # uploaded photos, PDFs, and the session secret
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]

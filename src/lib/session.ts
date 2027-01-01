@@ -5,7 +5,8 @@ import { SignJWT, jwtVerify } from "jose";
 export const SESSION_COOKIE = "the1600_session";
 const MAX_AGE_SECONDS = 60 * 60 * 24 * 14; // two weeks
 
-export type SessionPayload = { userId: string; email: string; name: string };
+// Who they are and how they signed in. What they may do is looked up each time (src/lib/auth.ts).
+export type SessionPayload = { userId: string; via?: "google" | "password" };
 
 function secretKey() {
   const secret = process.env.SESSION_SECRET;

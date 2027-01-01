@@ -14,6 +14,7 @@ const LINKS = [
   { href: "/admin/writers", label: "Writers" },
   { href: "/admin/fields", label: "Article fields" },
   { href: "/admin/appearance", label: "Appearance" },
+  { href: "/admin/settings/people", label: "People" },
   { href: "/admin/settings/ai", label: "AI settings" },
   { href: "/admin/settings/shortcuts", label: "Keyboard shortcuts" },
   { href: "/admin/export", label: "Export & backup" },

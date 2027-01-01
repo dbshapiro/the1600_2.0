@@ -15,8 +15,9 @@ What someone can do depends on their role, from most to least powerful:
 | Role | Can |
 |---|---|
 | **Quettaadmin** | own the site: everything below, change anyone's role, remove anyone who was invited, and edit the AI settings. For the 1600's web managers (there can be multiple) |
-| **Edit and sharing** | edit the whole site and invite people, with this role or a lower one; change or remove only the people they invited |
-| **Edit** | edit and publish everything, but not invite anyone |
+| **Edit and sharing** | nearly the same: invite people, change or remove anyone except quettaadmins, and edit the AI settings |
+| **Site editor** | change the design of the whole site, and everything below, but not invite anyone |
+| **Homepage and article editor** | write, import and publish articles, and arrange the homepage |
 | **View unpublished drafts only** | read unpublished articles and nothing else |
 
 - The `ADMIN_EMAIL` password login starts as a quettaadmin.

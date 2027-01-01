@@ -1,5 +1,6 @@
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { atLeast } from "@/lib/roles";
 import { SiteFonts } from "@/components/site/SiteFonts";
 import { getSiteSettings, themeCss } from "@/lib/settings";
 import { sanitizeLayout } from "@/lib/homepage/schema";
@@ -12,7 +13,7 @@ export const metadata = { title: "Homepage" };
 export const dynamic = "force-dynamic";
 
 export default async function HomepageBuilderPage() {
-  await requireAdmin();
+  const me = await requireAdmin();
   const [row, settings, snapshots, editions, categories] = await Promise.all([
     getLayoutRow(),
     getSiteSettings(),
@@ -46,6 +47,7 @@ export default async function HomepageBuilderPage() {
         editions={editions.map((e) => ({ id: e.id, label: e.label, count: e._count.articles }))}
         categories={categories.map((c) => ({ id: c.id, name: c.name, parentId: c.parentId }))}
         publishedAt={row.publishedAt?.toISOString() ?? null}
+        canEditTheme={atLeast(me.role, "SITE_EDIT")}
         draftIsLive={draftIsLive}
       />
     </>

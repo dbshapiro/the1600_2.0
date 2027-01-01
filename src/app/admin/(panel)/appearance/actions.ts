@@ -26,7 +26,7 @@ function firstProblem(e: z.ZodError) {
 }
 
 export async function saveAppearance(input: unknown): Promise<Result> {
-  await requireAdmin();
+  await requireAdmin("SITE_EDIT");
   const r = schema.safeParse(input);
   if (!r.success) return { ok: false, error: firstProblem(r.error) };
   const data = r.data;
@@ -48,7 +48,7 @@ export async function saveAppearance(input: unknown): Promise<Result> {
 
 /** Reset colors and fonts only; name, tagline, footer and logo are kept. */
 export async function resetTheme(): Promise<{ ok: true; theme: ThemeValues }> {
-  await requireAdmin();
+  await requireAdmin("SITE_EDIT");
   await db.siteSettings.upsert({
     where: { id: "site" },
     update: DEFAULT_THEME,
@@ -86,7 +86,7 @@ const themeResult = (id: string, count: number): ThemeResult =>
   count ? { ok: true, id } : { ok: false, error: "That theme was deleted, maybe in another window." };
 
 export async function createTheme(input: { name: string; look: ThemeValues }): Promise<ThemeResult> {
-  await requireAdmin();
+  await requireAdmin("SITE_EDIT");
   const name = themeName.safeParse(input?.name);
   if (!name.success) return { ok: false, error: name.error.issues[0].message };
   const values = look.safeParse(input.look);
@@ -98,7 +98,7 @@ export async function createTheme(input: { name: string; look: ThemeValues }): P
 }
 
 export async function renameTheme(input: { id: string; name: string }): Promise<ThemeResult> {
-  await requireAdmin();
+  await requireAdmin("SITE_EDIT");
   const name = themeName.safeParse(input?.name);
   if (!name.success) return { ok: false, error: name.error.issues[0].message };
   const themeId = id.parse(input.id);
@@ -110,7 +110,7 @@ export async function renameTheme(input: { id: string; name: string }): Promise<
 
 /** Give a theme new colors and fonts; its name stays. */
 export async function updateTheme(input: { id: string; look: ThemeValues }): Promise<ThemeResult> {
-  await requireAdmin();
+  await requireAdmin("SITE_EDIT");
   const values = look.safeParse(input?.look);
   if (!values.success) return { ok: false, error: firstProblem(values.error) };
   const themeId = id.parse(input.id);
@@ -121,7 +121,7 @@ export async function updateTheme(input: { id: string; look: ThemeValues }): Pro
 }
 
 export async function deleteTheme(input: { id: string }): Promise<ThemeResult> {
-  await requireAdmin();
+  await requireAdmin("SITE_EDIT");
   const themeId = id.parse(input?.id);
   return changeThemes(async () => {
     await db.theme.deleteMany({ where: { id: themeId } }); // already gone is fine too

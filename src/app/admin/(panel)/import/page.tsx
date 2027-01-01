@@ -1,4 +1,5 @@
 import { requireAdmin } from "@/lib/auth";
+import { atLeast } from "@/lib/roles";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { aiStatusForImport } from "@/lib/ai";
@@ -53,12 +54,12 @@ export default async function ImportPage() {
         </p>
         <p className={`text-xs mt-2 ${aiStatus.active ? "text-neutral-500" : "text-amber-800"}`}>
           {aiStatus.text}{" "}
-          {me.role === "QUETTAADMIN" ? (
+          {atLeast(me.role, "EDIT_SHARE") ? (
             <Link href="/admin/settings/ai" className="underline hover:text-neutral-800">
               AI settings
             </Link>
           ) : (
-            "A quettaadmin can change this."
+            "Someone with the “Edit and sharing” role can change this."
           )}
         </p>
       </div>

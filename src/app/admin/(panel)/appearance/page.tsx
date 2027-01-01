@@ -9,7 +9,7 @@ export const metadata = { title: "Appearance" };
 export const dynamic = "force-dynamic";
 
 export default async function AppearancePage() {
-  await requireAdmin();
+  await requireAdmin("SITE_EDIT");
   const s = await getSiteSettings();
   const [themes, addedFonts] = await Promise.all([
     db.theme.findMany({ omit: { nameKey: true, createdAt: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),

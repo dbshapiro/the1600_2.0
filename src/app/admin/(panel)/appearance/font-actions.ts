@@ -18,7 +18,7 @@ async function change(work: () => Promise<string>): Promise<FontResult> {
 }
 
 export async function addGoogleFont(family: string): Promise<FontResult> {
-  await requireAdmin();
+  await requireAdmin("SITE_EDIT");
   return change(async () => {
     const { added } = await addFont(String(family));
     return added ? `Added “${family}”. Choose it in a menu above, then click Save.` : `“${family}” is already in the menus above.`;
@@ -26,7 +26,7 @@ export async function addGoogleFont(family: string): Promise<FontResult> {
 }
 
 export async function removeGoogleFont(family: string): Promise<FontResult> {
-  await requireAdmin();
+  await requireAdmin("SITE_EDIT");
   return change(async () => {
     await removeFont(String(family));
     return `Removed “${family}”.`;

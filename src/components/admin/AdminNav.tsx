@@ -15,10 +15,10 @@ const LINKS: { href: string; label: string; needs?: Role }[] = [
   { href: "/admin/categories", label: "Categories" },
   { href: "/admin/editions", label: "Editions" },
   { href: "/admin/writers", label: "Writers" },
-  { href: "/admin/fields", label: "Article fields" },
-  { href: "/admin/appearance", label: "Appearance" },
+  { href: "/admin/fields", label: "Article fields", needs: "SITE_EDIT" },
+  { href: "/admin/appearance", label: "Appearance", needs: "SITE_EDIT" },
   { href: "/admin/settings/people", label: "People", needs: "EDIT_SHARE" },
-  { href: "/admin/settings/ai", label: "AI settings", needs: "QUETTAADMIN" },
+  { href: "/admin/settings/ai", label: "AI settings", needs: "EDIT_SHARE" },
   { href: "/admin/settings/shortcuts", label: "Keyboard shortcuts" },
   { href: "/admin/export", label: "Export & backup" },
 ];

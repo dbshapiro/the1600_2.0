@@ -17,7 +17,7 @@ const updateSchema = z.object({
 });
 
 export async function updateFieldAction(input: z.input<typeof updateSchema>): Promise<ActionResult> {
-  await requireAdmin();
+  await requireAdmin("SITE_EDIT");
   const parsed = updateSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: zodMessage(parsed.error) };
   const { id, ...data } = parsed.data;
@@ -30,7 +30,7 @@ export async function updateFieldAction(input: z.input<typeof updateSchema>): Pr
 }
 
 export async function reorderFieldsAction(ids: string[]): Promise<ActionResult> {
-  await requireAdmin();
+  await requireAdmin("SITE_EDIT");
   const parsed = z.array(z.string().min(1)).max(500).safeParse(ids);
   if (!parsed.success) return { ok: false, message: zodMessage(parsed.error) };
   return attempt(async () => {
@@ -59,7 +59,7 @@ export type CreatedField = {
 };
 
 export async function createFieldAction(input: z.input<typeof createSchema>): Promise<ActionResult<CreatedField>> {
-  await requireAdmin();
+  await requireAdmin("SITE_EDIT");
   const parsed = createSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: zodMessage(parsed.error) };
   const { label, type, helpText } = parsed.data;
@@ -88,7 +88,7 @@ export async function createFieldAction(input: z.input<typeof createSchema>): Pr
  * the fields page UI). Built-in fields can't be deleted.
  */
 export async function deleteFieldAction(id: string): Promise<ActionResult> {
-  await requireAdmin();
+  await requireAdmin("SITE_EDIT");
   if (!z.string().min(1).safeParse(id).success) return { ok: false, message: "Missing id" };
   return attempt(async () => {
     const field = await db.fieldDefinition.findUnique({ where: { id } });

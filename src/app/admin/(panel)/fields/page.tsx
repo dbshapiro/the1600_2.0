@@ -6,7 +6,7 @@ import { FieldsEditor } from "@/components/admin/FieldsEditor";
 export const metadata = { title: "Article fields" };
 
 export default async function FieldsPage() {
-  await requireAdmin();
+  await requireAdmin("SITE_EDIT");
   const defs = await getFieldDefinitions();
   return (
     <div className="max-w-4xl">

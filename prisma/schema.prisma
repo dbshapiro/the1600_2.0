@@ -16,8 +16,9 @@ datasource db {
 // What someone may do, most powerful first. See src/lib/roles.ts.
 enum Role {
   QUETTAADMIN // the site's owner
-  EDIT_SHARE // edits and invites
-  EDIT
+  EDIT_SHARE // nearly everything, including inviting people
+  SITE_EDIT // designs the whole site, and everything EDIT can do
+  EDIT // articles and the homepage
   VIEW_DRAFTS // reads unpublished articles, nothing else
 }
 

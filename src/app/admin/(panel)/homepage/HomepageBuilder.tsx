@@ -59,6 +59,7 @@ export function HomepageBuilder({
   editions,
   categories,
   publishedAt: initialPublishedAt,
+  canEditTheme,
   draftIsLive,
 }: {
   initialLayout: HomepageLayoutData;
@@ -67,6 +68,8 @@ export function HomepageBuilder({
   editions: EditionOption[];
   categories: CategoryOption[];
   publishedAt: string | null;
+  /** Article editors can't open the theme editor, so it isn't offered to them. */
+  canEditTheme: boolean;
   draftIsLive: boolean;
 }) {
   const [blocks, setBlocks] = useState<HomepageBlock[]>(initialLayout.blocks);
@@ -378,7 +381,7 @@ export function HomepageBuilder({
         { id: "homepage.closeGaps", label: "Close gaps", disabled: !hasGaps, onSelect: () => setBlocks((prev) => closeGaps(prev)) },
         "separator",
         // In a new tab, so unsaved changes here aren't lost.
-        { id: "homepage.theme", label: "Theme editor ↗", href: "/admin/appearance" },
+        ...(canEditTheme ? [{ id: "homepage.theme", label: "Theme editor ↗", href: "/admin/appearance" } as const] : []),
       ],
     },
   ];

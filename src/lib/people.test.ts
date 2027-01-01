@@ -62,7 +62,7 @@ it("lets invited people in until they're removed", async () => {
   const bo = get("bo@school.org");
   expect(await mayEnter(bo, "google")).toBe(true);
   expect(await mayEnter(bo, "password")).toBe(false);
-  expect(await removeInvite(bo.id, { userId: "someone", role: "EDIT_SHARE" })).toBe(false);
+  expect(await removeInvite(bo.id, { userId: "someone", role: "SITE_EDIT" })).toBe(false);
   expect(await removeInvite(bo.id, { userId: "u0", role: "EDIT_SHARE" })).toBe(true);
   expect(get("bo@school.org")).toBeUndefined();
 });
@@ -99,16 +99,19 @@ it("ranks the roles", () => {
   expect(atLeast("EDIT", "EDIT")).toBe(true);
   expect(atLeast("EDIT", "EDIT_SHARE")).toBe(false);
   expect(atLeast("VIEW_DRAFTS", "EDIT")).toBe(false);
-  expect(rolesToGive("EDIT_SHARE")).toEqual(["EDIT_SHARE", "EDIT", "VIEW_DRAFTS"]);
+  expect(rolesToGive("EDIT_SHARE")).toEqual(["EDIT_SHARE", "SITE_EDIT", "EDIT", "VIEW_DRAFTS"]);
+  expect(rolesToGive("SITE_EDIT")).toEqual([]);
+  expect(atLeast("SITE_EDIT", "EDIT")).toBe(true);
+  expect(atLeast("EDIT", "SITE_EDIT")).toBe(false);
   expect(rolesToGive("EDIT")).toEqual([]);
   expect(rolesToGive("VIEW_DRAFTS")).toEqual([]);
 });
 
 it("decides who can manage whom", () => {
-  const them = { id: "b", role: "EDIT" as const, access: "INVITE" as const, invitedById: "s", passwordHash: null };
-  const other = { ...sharer, userId: "x" };
+  const them = { id: "b", role: "EDIT" as const, access: "INVITE" as const, passwordHash: null };
   expect(canManage(sharer, them)).toBe(true);
-  expect(canManage(other, them)).toBe(false);
+  expect(canManage(sharer, { ...them, access: "GROUP" })).toBe(true);
+  expect(canManage({ ...sharer, role: "SITE_EDIT" }, them)).toBe(false);
   expect(canManage(sharer, { ...them, role: "QUETTAADMIN" })).toBe(false);
   expect(canManage(sharer, { ...them, passwordHash: "x" })).toBe(false);
   expect(canManage({ ...sharer, role: "EDIT" }, them)).toBe(false);
@@ -135,8 +138,9 @@ it("gives people in the group a role, before or after they first sign in", async
   state.members = ["ana@school.org", "cy@school.org"];
   await admit(google("ana@school.org"));
   expect(get("ana@school.org").role).toBe("EDIT_SHARE");
-  expect(await setRole("cy@school.org", "VIEW_DRAFTS", sharer)).toBe(false);
-  expect(await setRole("cy@school.org", "VIEW_DRAFTS", boss)).toBe(true);
+  expect(await setRole("cy@school.org", "VIEW_DRAFTS", { userId: "e", role: "SITE_EDIT" })).toBe(false);
+  expect(await setRole("cy@school.org", "QUETTAADMIN", sharer)).toBe(false);
+  expect(await setRole("cy@school.org", "VIEW_DRAFTS", sharer)).toBe(true);
   await admit(google("cy@school.org"));
   expect(get("cy@school.org").role).toBe("VIEW_DRAFTS");
   expect(await setRole("stranger@school.org", "EDIT", boss)).toBe(false);

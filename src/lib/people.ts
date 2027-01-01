@@ -105,7 +105,7 @@ export async function setRole(email: string, role: Role, me: Me): Promise<boolea
     await db.user.update({ where: { email }, data: { role } });
     return true;
   }
-  if (me.role !== "QUETTAADMIN" || !(await groupMembers()).members.includes(email)) return false;
+  if (!(await groupMembers()).members.includes(email)) return false;
   await db.user.create({ data: { email, name: email, access: "GROUP", role } });
   return true;
 }

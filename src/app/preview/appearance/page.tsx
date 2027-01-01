@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Appearance preview", robots: { index
  * editor's. Non-admins get a 404, like the homepage preview.
  */
 export default async function AppearancePreview() {
-  if (!(await getAdminOrNull())) notFound();
+  if (!(await getAdminOrNull("SITE_EDIT"))) notFound();
   return (
     <PreviewFrame {...await getHeaderData()}>
       <PublicHomepage />

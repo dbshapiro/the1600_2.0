@@ -57,7 +57,7 @@ function firstIssue(e: z.ZodError) {
 }
 
 export async function saveAiSettings(input: unknown): Promise<SaveResult> {
-  const session = await requireAdmin("QUETTAADMIN");
+  const session = await requireAdmin("EDIT_SHARE");
   const r = saveSchema.safeParse(input);
   if (!r.success) return { ok: false, error: firstIssue(r.error) };
   const data = r.data;
@@ -111,7 +111,7 @@ export type TestResult = { ok: true; latencyMs: number; model: string; keyFrom: 
 
 /** Send a tiny structured request with the form's (possibly unsaved) values. */
 export async function testAiConnection(input: unknown): Promise<TestResult> {
-  await requireAdmin("QUETTAADMIN");
+  await requireAdmin("EDIT_SHARE");
   const r = testSchema.safeParse(input);
   if (!r.success) return { ok: false, error: firstIssue(r.error) };
   const { provider, key } = r.data;

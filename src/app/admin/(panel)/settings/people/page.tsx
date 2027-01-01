@@ -37,7 +37,7 @@ export default async function PeoplePage() {
     .map((email): Person => {
       const u = users.find((x) => x.email === email);
       if (u) return person(u, seen(u.lastSignInAt));
-      return { id: email, email, name: "", role: GROUP_ROLE, note: seen(null), you: false, canChange: me.role === "QUETTAADMIN", canRemove: false };
+      return { id: email, email, name: "", role: GROUP_ROLE, note: seen(null), you: false, canChange: true, canRemove: false };
     });
   const owners = [...password, ...invited, ...users.filter((u) => u.access === "GROUP" && !u.passwordHash && inGroup.has(u.email))].filter((u) => u.role === "QUETTAADMIN");
 
@@ -78,7 +78,7 @@ export default async function PeoplePage() {
           ...(config
             ? [{
                 title: "Invited",
-                about: me.role === "QUETTAADMIN" ? "You can change or remove anyone here." : "You can change or remove the people you invited.",
+                about: me.role === "QUETTAADMIN" ? "You can change or remove anyone here." : "You can change or remove anyone here except quettaadmins.",
                 empty: "Nobody has been invited yet.",
                 people: invited.map((u) => person(u, `${u.invitedBy ? `invited by ${u.invitedBy.name}` : "invited"} · ${seen(u.lastSignInAt)}`)),
               }]
@@ -86,7 +86,7 @@ export default async function PeoplePage() {
           ...(config?.group
             ? [{
                 title: "In the Google Group",
-                about: `IT adds and removes these people in ${config.group}. Changes reach this site within about 5 minutes. Only a quettaadmin can change their roles.`,
+                about: `IT adds and removes these people in ${config.group}. Changes reach this site within about 5 minutes.`,
                 empty: "",
                 error: group.error
                   ? `The group can’t be read right now${group.members.length > 0 ? ", so this is the last list that worked" : ""}. For IT, Google says: ${group.error}`

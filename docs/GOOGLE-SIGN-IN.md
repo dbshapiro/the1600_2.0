@@ -1,12 +1,12 @@
-# Google sign-in for the admin (for IT)
+# Google sign-in for the admin (for tech team)
 
 Editors sign in with their school Google account. Two kinds of people get in:
 
 - **Members of a Google Group you choose.** You add and remove them in Google,
   not here. Removing someone ends their access within about 5 minutes, even if
   they're signed in.
-- **People invited in Admin → People** by someone whose role allows it. Only
-  addresses in the school's domain can be invited.
+- **People invited in Admin → People** by a student whose role allows it from the 1600, for minimal future work for the tech team. Only
+ school email addresses can be invited.
 
 ## Roles
 
@@ -14,7 +14,7 @@ What someone can do depends on their role, from most to least powerful:
 
 | Role | Can |
 |---|---|
-| **Quettaadmin** | own the site: everything below, change anyone's role, remove anyone who was invited, and edit the AI settings |
+| **Quettaadmin** | own the site: everything below, change anyone's role, remove anyone who was invited, and edit the AI settings. For the 1600's web managers (there can be multiple) |
 | **Edit and sharing** | edit the whole site and invite people, with this role or a lower one; change or remove only the people they invited |
 | **Edit** | edit and publish everything, but not invite anyone |
 | **View unpublished drafts only** | read unpublished articles and nothing else |

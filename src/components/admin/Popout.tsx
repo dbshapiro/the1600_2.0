@@ -78,6 +78,7 @@ export function Popout({
   const contents = useRef<HTMLDivElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const pressedPage = useRef(false);
+  const justSwitched = useRef(false);
   // What last had the keyboard on each side, to go back to.
   const pageFocus = useRef<HTMLElement | null>(null);
   const boxFocus = useRef<HTMLElement | null>(null);
@@ -156,6 +157,11 @@ export function Popout({
 
   const close = () => !busy && onClose();
 
+  function switchByClick(toBox: boolean) {
+    justSwitched.current = true;
+    onActiveChange(toBox);
+  }
+
   useEffect(() => {
     // Something inside that uses Escape itself (like an open list) calls preventDefault() to keep it.
     const onKey = (e: KeyboardEvent) => {
@@ -170,8 +176,15 @@ export function Popout({
       pressedPage.current = active && e.button === 0 && !dialog.current!.contains(e.target as Node);
     };
     const onClick = (e: MouseEvent) => {
-      if (pressedPage.current && !dialog.current!.contains(e.target as Node)) onActiveChange(false);
+      if (pressedPage.current && !dialog.current!.contains(e.target as Node)) switchByClick(false);
       pressedPage.current = false;
+    };
+    // The second half of a double-click that switched does nothing, or it could press something like "Publish now".
+    const onClickFirst = (e: MouseEvent) => {
+      if (e.detail > 1 && justSwitched.current) {
+        e.preventDefault();
+        e.stopPropagation();
+      } else justSwitched.current = false;
     };
     // Keep the keyboard where it is when something locked, or the box's frame, is pressed.
     const onMouseDown = (e: MouseEvent) => {
@@ -180,11 +193,13 @@ export function Popout({
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("click", onClickFirst, true);
     window.addEventListener("click", onClick);
     window.addEventListener("mousedown", onMouseDown, true);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("click", onClickFirst, true);
       window.removeEventListener("click", onClick);
       window.removeEventListener("mousedown", onMouseDown, true);
     };
@@ -198,7 +213,7 @@ export function Popout({
       open
       data-active={active || undefined}
       aria-labelledby={titleId}
-      onClick={() => !active && onActiveChange(true)}
+      onClick={() => !active && switchByClick(true)}
       className={`fixed inset-0 z-50 m-auto max-h-[calc(100dvh-4rem)] w-[calc(100%-2rem)] ${width} overflow-hidden rounded-lg border bg-white text-left font-sans text-sm text-neutral-800 ${active ? "border-neutral-400 shadow-2xl" : "border-neutral-300 shadow-md"}`}
     >
       <div className="flex h-full max-h-[inherit] flex-col">

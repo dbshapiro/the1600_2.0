@@ -12,12 +12,15 @@ type Confirm = { id: string; kind: "restore" | "delete" } | null;
 export function SnapshotsPanel({
   snapshots,
   dirty,
+  busy,
   onRestore,
   onRename,
   onDelete,
 }: {
   snapshots: SnapshotSummary[];
   dirty: boolean;
+  /** The page is being saved or exported, so anything that changes the draft or snapshots waits. */
+  busy: boolean;
   onRestore: (id: string) => Promise<void>;
   /** Says whether it worked. */
   onRename: (id: string, name: string) => Promise<boolean>;
@@ -25,7 +28,8 @@ export function SnapshotsPanel({
 }) {
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
-  const [pending, start] = useTransition();
+  const [working, start] = useTransition();
+  const pending = working || busy;
 
   if (snapshots.length === 0) {
     return (
@@ -54,7 +58,6 @@ export function SnapshotsPanel({
                 <input
                   autoFocus
                   aria-label="Snapshot name"
-                  data-unsaved={editing.name !== s.name || undefined}
                   value={editing.name}
                   maxLength={120}
                   onChange={(e) => setEditing({ id: s.id, name: e.target.value })}
@@ -100,7 +103,7 @@ export function SnapshotsPanel({
                 }
                 className={`rounded px-2 py-1 text-white ${confirm.kind === "delete" ? "bg-red-600" : "bg-neutral-900"}`}
               >
-                {pending ? "Working…" : confirm.kind === "restore" ? "Restore" : "Delete"}
+                {working ? "Working…" : confirm.kind === "restore" ? "Restore" : "Delete"}
               </button>
               <button type="button" autoFocus disabled={pending} onClick={() => setConfirm(null)} className="px-2 py-1 text-neutral-600">
                 Cancel

@@ -41,7 +41,9 @@ export function AddManyPanel({
     startWith === "edition" ? ((editions.find((e) => e.count > 0) ?? editions[0])?.id ?? "") : "",
   );
   const [categoryId, setCategoryId] = useState(() => (startWith === "category" ? (categories[0]?.id ?? "") : ""));
-  const [replace, setReplace] = useState(blockCount === 0);
+  // Until someone chooses, replace only an empty page. Blocks can be added while this box is open.
+  const [chosen, setReplace] = useState<boolean | null>(null);
+  const replace = chosen ?? blockCount === 0;
   const [skipExisting, setSkipExisting] = useState(true);
 
   // The latest answer from the server, and the choices it was for. If those

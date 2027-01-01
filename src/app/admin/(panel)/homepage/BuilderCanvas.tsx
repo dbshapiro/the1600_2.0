@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BlockContent, TextContent } from "@/components/homepage/BlockContent";
-import { popoutIsOpen } from "@/components/admin/Popout";
+import { popoutIsActive } from "@/components/admin/Popout";
 import { RuleLines } from "@/components/homepage/HomepageGrid";
 import { computeRules, layoutBottom, type BlockRules } from "@/lib/homepage/arrange";
 import { fitsText, heightWithPhoto } from "@/lib/homepage/fit";
@@ -187,7 +187,7 @@ export function BuilderCanvas({ blocks, cards, selectedId, onSelect, onBlocksCha
   useEffect(() => {
     if (!selectedId) return;
     const onKey = (e: KeyboardEvent) => {
-      if (popoutIsOpen()) return;
+      if (popoutIsActive()) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;
       const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];

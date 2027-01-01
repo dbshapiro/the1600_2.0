@@ -286,7 +286,7 @@ export function ArticlePicker({
 
       <PopoutButtons>
         {ticked.length > 0 && (
-          <ul aria-label="Ticked articles" data-unsaved className="flex w-full max-h-20 flex-wrap gap-1 overflow-y-auto">
+          <ul aria-label="Ticked articles" className="flex w-full max-h-20 flex-wrap gap-1 overflow-y-auto">
             {ticked.map((c) => (
               <li key={c.id} className="flex max-w-56 items-center rounded bg-blue-100 pl-2 text-xs" title={c.title}>
                 <span className="truncate">{c.title}</span>

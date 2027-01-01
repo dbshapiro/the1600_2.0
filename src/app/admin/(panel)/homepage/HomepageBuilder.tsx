@@ -12,7 +12,7 @@ import {
 import { closeGaps, removeBlock } from "@/lib/homepage/grid";
 import { MenuBar } from "@/components/admin/MenuBar";
 import { itemHandlers, type Menu, type MenuItem } from "@/components/admin/menu-items";
-import { fillPopout, Popout, PopoutButtons, popoutIsOpen } from "@/components/admin/Popout";
+import { fillPopout, Popout, PopoutButtons, popoutIsActive } from "@/components/admin/Popout";
 import { useKeysFor, useShortcuts } from "@/components/admin/Shortcuts";
 import { btnPrimary, btnSecondary } from "@/components/admin/ui";
 import { MAX_BLOCKS, type CardArticle, type CardMap, type HomepageBlock, type HomepageLayoutData } from "@/lib/homepage/types";
@@ -82,7 +82,9 @@ export function HomepageBuilder({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [status, setStatus] = useState<Status>(null);
-  // The message already showing when a pop-out opened. Only newer ones are repeated inside it.
+  // The page and the open pop-out take turns. True when it's the pop-out's.
+  const [boxActive, setBoxActive] = useState(true);
+  // The message already showing when the pop-out's turn began. Only newer ones are repeated inside it.
   const [oldStatus, setOldStatus] = useState<Status>(null);
   const [busy, setBusy] = useState<string | null>(null);
   // Set by "Clear homepage" so it can be undone. `empty` is the exact array the
@@ -119,7 +121,7 @@ export function HomepageBuilder({
   // Delete removes the selected block; Escape deselects. Ignored while typing.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || popoutIsOpen()) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || popoutIsActive()) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;
       if (e.key === "Escape") setSelectedId(null);
@@ -133,11 +135,18 @@ export function HomepageBuilder({
     return () => window.removeEventListener("keydown", onKey);
   }, [selectedId]);
 
-  /** Also switches straight from one pop-out to another, when its keys are pressed. */
-  function openPanel(next: Panel) {
-    if (panel && panelBusy) return;
-    setPanel(next);
+  /** Whose turn is it: the open pop-out's, or the page's? Never changes while the pop-out is saving something. */
+  function switchTo(box: boolean) {
+    if (panelBusy) return;
+    setBoxActive(box);
     setOldStatus(status);
+  }
+
+  /** Also goes straight from one pop-out to another. If this one is already open, it keeps what's in it. */
+  function openPanel(next: Panel) {
+    if (panelBusy) return;
+    setPanel(next);
+    switchTo(true);
   }
 
   // After adding a block, scroll it into view.
@@ -378,12 +387,17 @@ export function HomepageBuilder({
   const clearKeys = keysFor("homepage.clear");
   // In a narrow window the editor is hidden, so its keys shouldn't change a page nobody can see.
   const isShown = () => !!toolbar.current?.offsetParent;
-  // Over a pop-out, only the keys that open another one work. The rest would change or save a page that's out of reach.
+  // On the pop-out's turn, only the keys that open one work. The rest would change or save a page that's locked.
   const keyItems = [...menus.flatMap((m) => m.items), publishItem].map((item) =>
-    panel && item !== "separator" && item.id && !opensPanel(item.id) ? { ...item, disabled: true } : item,
+    panel && boxActive && item !== "separator" && item.id && !opensPanel(item.id) ? { ...item, disabled: true } : item,
   );
-  useShortcuts(itemHandlers(keyItems, isShown));
+  useShortcuts({ ...itemHandlers(keyItems, isShown), "homepage.switchBox": !!panel && (() => switchTo(!boxActive)) });
   const closePanel = () => setPanel(null);
+  /** The selected block, or the box its text is typed in. */
+  const selectedElement = () => {
+    const block = document.querySelector<HTMLElement>(`[data-block-id="${selectedId}"]`);
+    return block?.querySelector<HTMLElement>("input, textarea") ?? block;
+  };
 
   return (
     <>
@@ -417,8 +431,8 @@ export function HomepageBuilder({
           </div>
         </div>
 
-        {/* Sticky so the menus stay reachable while scrolling a long page. */}
-        <div ref={toolbar} className="sticky top-0 z-40 rounded-lg border bg-white/95 p-1.5 shadow-sm backdrop-blur">
+        {/* Sticky so the menus stay reachable while scrolling a long page. An open menu goes over a pop-out (z-50) that's in its way. */}
+        <div ref={toolbar} className="sticky top-0 z-40 has-aria-expanded:z-60 rounded-lg border bg-white/95 p-1.5 shadow-sm backdrop-blur">
           <div className="flex items-center justify-between">
             <MenuBar label="Homepage menu" menus={menus} />
             <div className="flex gap-4">
@@ -477,7 +491,11 @@ export function HomepageBuilder({
           title={PANELS[panel].title}
           width={PANELS[panel].width}
           busy={panelBusy}
-          message={status === oldStatus ? null : status}
+          message={!boxActive || status === oldStatus ? null : status}
+          active={boxActive}
+          onActiveChange={switchTo}
+          switchKeys={keysFor("homepage.switchBox")}
+          selected={selectedElement}
           onClose={closePanel}
         >
           {(panel === "edition" || panel === "category") && (
@@ -493,10 +511,10 @@ export function HomepageBuilder({
           )}
           {panel === "article" && <ArticlePicker onAdd={addArticles} onPage={onPage} room={MAX_BLOCKS - blocks.length} />}
           {panel === "snapshot" && (
-            <SnapshotNamePanel defaultName={defaultSnapshotName} busy={panelBusy} onSave={saveSnapshot} onClose={closePanel} />
+            <SnapshotNamePanel defaultName={defaultSnapshotName} busy={!!busy} onSave={saveSnapshot} onClose={closePanel} />
           )}
           {panel === "snapshots" && (
-            <SnapshotsPanel snapshots={snapshots} dirty={dirty} onRestore={restore} onRename={rename} onDelete={remove} />
+            <SnapshotsPanel snapshots={snapshots} dirty={dirty} busy={!!busy} onRestore={restore} onRename={rename} onDelete={remove} />
           )}
           {panel === "discard" && (
             <Confirm
@@ -507,15 +525,23 @@ export function HomepageBuilder({
               onConfirm={discard}
               onCancel={closePanel}
             >
-              <p>This goes back to the last saved draft. Everything you’ve changed since then will be lost.</p>
+              <p>
+                {dirty
+                  ? "This goes back to the last saved draft. Everything you’ve changed since then will be lost."
+                  : "There’s nothing to discard. The page is the same as the last saved draft."}
+              </p>
             </Confirm>
           )}
           {panel === "clear" && (
             <Confirm action="Clear homepage" disabled={nothing || !!busy} busy={panelBusy} onConfirm={clearPage} onCancel={closePanel}>
-              <p>
-                This removes {blocks.length === 1 ? "the 1 item" : `all ${blocks.length} items`} from the page. Your articles
-                aren’t deleted, and the live homepage won’t change until you publish.
-              </p>
+              {nothing ? (
+                <p>There’s nothing to clear. The page is already empty.</p>
+              ) : (
+                <p>
+                  This removes {blocks.length === 1 ? "the 1 item" : `all ${blocks.length} items`} from the page. Your articles
+                  aren’t deleted, and the live homepage won’t change until you publish.
+                </p>
+              )}
             </Confirm>
           )}
           {panel === "publish" && (

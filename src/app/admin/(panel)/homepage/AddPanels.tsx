@@ -18,7 +18,6 @@ export function SnapshotNamePanel({
   const [name, setName] = useState(defaultName);
   return (
     <form
-      data-unsaved={name !== defaultName || undefined}
       className={`${fillPopout} space-y-2`}
       onSubmit={(e) => {
         e.preventDefault();

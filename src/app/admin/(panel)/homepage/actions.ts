@@ -8,10 +8,9 @@ import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { articleSummary } from "@/lib/queries";
 import { revalidateSite } from "@/lib/revalidate";
 import { checkLayout, sanitizeLayout } from "@/lib/homepage/schema";
-import { articleIdsOf, editionCards, loadCards, toCard } from "@/lib/homepage/server";
+import { articleIdsOf, editionCards, loadCards } from "@/lib/homepage/server";
 import type { CardArticle, CardMap, HomepageLayoutData } from "@/lib/homepage/types";
 import { listSnapshots, type SnapshotSummary } from "./snapshots";
 
@@ -76,30 +75,6 @@ export async function getEditionArticles(editionId: unknown): Promise<Ok<{ cards
   const id = idSchema.safeParse(editionId);
   if (!id.success) return { ok: false, error: "Pick an edition" };
   return { ok: true, cards: await editionCards(id.data) };
-}
-
-/** Search published articles by title/subtitle/writer for the "Add article…" picker. */
-export async function searchArticles(query: unknown): Promise<Ok<{ cards: CardArticle[] }> | Fail> {
-  await requireAdmin();
-  const q = z.string().max(200).safeParse(query ?? "");
-  if (!q.success) return { ok: false, error: "Search is too long" };
-  const term = q.data.trim();
-  const rows = await db.article.findMany({
-    where: {
-      status: "PUBLISHED",
-      ...(term && {
-        OR: [
-          { title: { contains: term, mode: "insensitive" } },
-          { subtitle: { contains: term, mode: "insensitive" } },
-          { writers: { some: { writer: { name: { contains: term, mode: "insensitive" } } } } },
-        ],
-      }),
-    },
-    ...articleSummary,
-    orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
-    take: 40,
-  });
-  return { ok: true, cards: rows.map(toCard) };
 }
 
 export async function createSnapshot(

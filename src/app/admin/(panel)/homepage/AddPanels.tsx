@@ -1,7 +1,7 @@
 "use client";
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import type { CardArticle } from "@/lib/homepage/types";
-import { getEditionArticles, searchArticles } from "./actions";
+import { getEditionArticles } from "./actions";
 
 export type EditionOption = { id: string; label: string; count: number };
 
@@ -92,73 +92,6 @@ export function EditionPanel({
           Cancel
         </button>
       </div>
-    </div>
-  );
-}
-
-/** Searchable list of published articles. */
-export function ArticlePickerPanel({
-  onPick,
-  onPage,
-}: {
-  onPick: (card: CardArticle) => void;
-  onPage: Set<string>;
-}) {
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<CardArticle[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  // Debounce: wait until typing pauses for 250ms before searching.
-  useEffect(() => {
-    let cancelled = false;
-    const t = setTimeout(async () => {
-      const r = await searchArticles(query);
-      if (cancelled) return;
-      if (r.ok) {
-        setResults(r.cards);
-        setError(null);
-      } else setError(r.error);
-    }, 250);
-    return () => {
-      cancelled = true;
-      clearTimeout(t);
-    };
-  }, [query]);
-
-  return (
-    <div className="space-y-2 text-sm">
-      <input
-        autoFocus
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="Search published articles by title or writer…"
-        className="w-full rounded border border-neutral-300 px-2 py-1.5"
-      />
-      {error && <p className="text-red-600">{error}</p>}
-      <ul className="max-h-80 divide-y overflow-y-auto rounded border border-neutral-200">
-        {results === null && <li className="p-3 text-neutral-500">Loading…</li>}
-        {results?.length === 0 && <li className="p-3 text-neutral-500">No published articles match.</li>}
-        {results?.map((c) => (
-          <li key={c.id} className="flex items-center gap-3 p-2">
-            {c.image ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={c.image.url} alt="" className="h-10 w-14 shrink-0 rounded object-cover" />
-            ) : (
-              <div className="h-10 w-14 shrink-0 rounded bg-neutral-100" />
-            )}
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-medium">{c.title}</p>
-              <p className="truncate text-xs text-neutral-500">
-                {[c.edition?.label, c.writers.map((w) => w.name).join(", ")].filter(Boolean).join(" · ")}
-              </p>
-            </div>
-            {onPage.has(c.id) && <span className="text-xs text-neutral-500">On page</span>}
-            <button type="button" onClick={() => onPick(c)} className={btn}>
-              Add
-            </button>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

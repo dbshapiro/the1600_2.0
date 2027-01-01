@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { GRID_COLUMNS, MAX_BLOCK_ROWS, type HomepageBlock, type HomepageLayoutData } from "./types";
+import { GRID_COLUMNS, MAX_BLOCK_ROWS, MAX_BLOCKS, type HomepageBlock, type HomepageLayoutData } from "./types";
 
 /**
  * Runtime validation for layout JSON. TypeScript types vanish at runtime, and
@@ -8,7 +8,7 @@ import { GRID_COLUMNS, MAX_BLOCK_ROWS, type HomepageBlock, type HomepageLayoutDa
  * the database.
  */
 
-export const MAX_BLOCKS = 500;
+export { MAX_BLOCKS };
 
 const blockId = z
   .string()

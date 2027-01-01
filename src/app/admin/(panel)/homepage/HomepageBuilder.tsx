@@ -13,7 +13,7 @@ import { closeGaps, removeBlock } from "@/lib/homepage/grid";
 import { MenuBar } from "@/components/admin/MenuBar";
 import { itemHandlers, type Menu, type MenuItem } from "@/components/admin/menu-items";
 import { useKeysFor, useShortcuts } from "@/components/admin/Shortcuts";
-import type { CardArticle, CardMap, HomepageBlock, HomepageLayoutData } from "@/lib/homepage/types";
+import { MAX_BLOCKS, type CardArticle, type CardMap, type HomepageBlock, type HomepageLayoutData } from "@/lib/homepage/types";
 import {
   createSnapshot,
   deleteSnapshot,
@@ -23,7 +23,8 @@ import {
   restoreSnapshot,
   saveDraft,
 } from "./actions";
-import { ArticlePickerPanel, EditionPanel, SnapshotNamePanel, type EditionOption } from "./AddPanels";
+import { EditionPanel, SnapshotNamePanel, type EditionOption } from "./AddPanels";
+import { ArticlePicker } from "./ArticlePicker";
 import { BuilderCanvas } from "./BuilderCanvas";
 import type { ExportFormat } from "./export-image";
 import { SnapshotsPanel } from "./SnapshotsPanel";
@@ -169,10 +170,16 @@ export function HomepageBuilder({
     setStatus({ kind: "ok", text: `Added ${chosen.length} stories. Drag and resize to taste, then Save draft.` });
   }
 
-  function addArticle(card: CardArticle) {
-    mergeCards([card]);
-    addBlocks([newArticleBlock({ articleId: card.id, hasImage: !!card.image }, layoutBottom(blocks))]);
+  /** One story gets a small card, ready to drag into place. Several are arranged like a front page. */
+  function addArticles(list: CardArticle[]) {
+    mergeCards(list);
+    const items = frontPageOrder(list.map((c) => ({ articleId: c.id, hasImage: !!c.image })));
+    const y = layoutBottom(blocks);
+    addBlocks(items.length === 1 ? [newArticleBlock(items[0], y)] : autoArrange(items, y));
     setPanel(null);
+    const text = `Added ${items.length} articles at the bottom of the page. Drag and resize to taste, then Save draft.`;
+    // One new card is easy to see (it's selected), so it only clears the last message.
+    setStatus(items.length > 1 ? { kind: "ok", text } : null);
   }
 
   /** Empties the canvas only. Like any other edit, nothing is stored until Save draft or Publish. */
@@ -408,7 +415,7 @@ export function HomepageBuilder({
             <div
               ref={panelBox}
               tabIndex={-1}
-              className={`relative mt-2 max-h-[70vh] overflow-y-auto rounded-md border border-neutral-200 bg-neutral-50 p-3 pr-10 outline-none ${panel === "snapshots" ? "max-w-3xl" : "max-w-xl"}`}
+              className={`relative mt-2 max-h-[70vh] overflow-y-auto rounded-md border border-neutral-200 bg-neutral-50 p-3 pr-10 outline-none ${panel === "snapshots" || panel === "article" ? "max-w-3xl" : "max-w-xl"}`}
               onKeyDown={(e) => {
                 if (e.metaKey || e.ctrlKey) return; // let shortcuts through
                 e.stopPropagation(); // Delete and the arrows would change the selected block
@@ -431,7 +438,7 @@ export function HomepageBuilder({
                   onClose={() => setPanel(null)}
                 />
               )}
-              {panel === "article" && <ArticlePickerPanel onPick={addArticle} onPage={onPage} />}
+              {panel === "article" && <ArticlePicker onAdd={addArticles} onPage={onPage} room={MAX_BLOCKS - blocks.length} />}
               {panel === "snapshot" && (
                 <SnapshotNamePanel
                   defaultName={defaultSnapshotName}

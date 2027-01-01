@@ -5,7 +5,7 @@ export type SearchableArticle = { id: string; title: string; detail: string };
 
 const SHOWN = 8;
 /** Lower-case and strip accents, so "nunez" finds "Núñez". */
-const plain = (s: string) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[’‘]/g, "'").toLowerCase();
+export const plain = (s: string) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[’‘]/g, "'").toLowerCase();
 
 /** Find one article by typing any words from its title, writers or edition. */
 export function ArticleSearch({ articles, chosen, onChoose }: { articles: SearchableArticle[]; chosen: SearchableArticle | null; onChoose: (a: SearchableArticle | null) => void }) {

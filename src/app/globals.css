@@ -53,6 +53,16 @@ body {
 .prose-article hr { border-color: var(--c-border); }
 .prose-citations { font-size: 0.9rem; line-height: 1.6; color: var(--c-muted); }
 
+/* Icon button tooltips (admin): <Tip> in components/admin/icons.tsx */
+.tip { display: none; }
+.has-tip:focus-visible > .tip { display: block; }
+/* Only where there's a real pointer: on a touch screen "hover" sticks after a tap. */
+@media (hover: hover) {
+  .has-tip:hover > .tip { display: block; }
+  /* One at a time: the button under the mouse wins over the focused one. */
+  body:has(.has-tip:hover) .has-tip:not(:hover) > .tip { display: none; }
+}
+
 /* Tiptap editor (admin) */
 .tiptap { outline: none; min-height: 12rem; }
 .tiptap p.is-editor-empty:first-child::before {

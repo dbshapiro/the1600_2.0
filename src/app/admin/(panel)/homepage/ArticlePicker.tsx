@@ -136,7 +136,8 @@ export function ArticlePicker({
   );
 
   return (
-    <div className="space-y-2">
+    // Can be squeezed down to 28rem, which the list absorbs; below that, everything scrolls.
+    <div className="flex min-h-112 grow flex-col space-y-2">
       <input
         ref={searchBox}
         data-focus
@@ -216,7 +217,7 @@ export function ArticlePicker({
         ref={list}
         aria-label="Articles"
         aria-busy={loading}
-        className={`h-[calc(100dvh-26rem)] max-h-96 min-h-40 divide-y divide-neutral-200 overflow-y-auto rounded border border-neutral-200 bg-white ${loading && found ? "opacity-60" : ""}`}
+        className={`min-h-40 shrink grow basis-[min(24rem,calc(100dvh-26rem))] divide-y divide-neutral-200 overflow-y-auto rounded border border-neutral-200 bg-white ${loading && found ? "opacity-60" : ""}`}
       >
         {!found && loading && <li className="p-3 text-neutral-500">Loading…</li>}
         {found && !loading && shown.length === 0 && (

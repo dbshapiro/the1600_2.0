@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { PopoutButtons } from "@/components/admin/Popout";
+import { fillPopout, PopoutButtons } from "@/components/admin/Popout";
 import { btnPrimary, btnSecondary } from "@/components/admin/ui";
 import { planAdd } from "@/lib/homepage/add-many";
 import { MAX_BLOCKS, type CardArticle } from "@/lib/homepage/types";
@@ -90,7 +90,7 @@ export function AddManyPanel({
   }
 
   return (
-    <div className="space-y-3">
+    <div className={`${fillPopout} space-y-3`}>
       <div className="grid grid-cols-2 gap-3">
         <label className="block">
           <span className="mb-1 block font-medium">Edition</span>

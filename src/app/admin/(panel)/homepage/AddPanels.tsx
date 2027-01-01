@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { PopoutButtons } from "@/components/admin/Popout";
+import { fillPopout, PopoutButtons } from "@/components/admin/Popout";
 import { btnPrimary, btnSecondary } from "@/components/admin/ui";
 
 /** Name prompt for "Save snapshot…". */
@@ -19,7 +19,7 @@ export function SnapshotNamePanel({
   return (
     <form
       data-unsaved={name !== defaultName || undefined}
-      className="space-y-2"
+      className={`${fillPopout} space-y-2`}
       onSubmit={(e) => {
         e.preventDefault();
         if (!busy) onSave(name);

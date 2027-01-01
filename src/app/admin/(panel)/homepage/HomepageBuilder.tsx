@@ -12,7 +12,7 @@ import {
 import { closeGaps, removeBlock } from "@/lib/homepage/grid";
 import { MenuBar } from "@/components/admin/MenuBar";
 import { itemHandlers, type Menu, type MenuItem } from "@/components/admin/menu-items";
-import { Popout, PopoutButtons, popoutIsOpen } from "@/components/admin/Popout";
+import { fillPopout, Popout, PopoutButtons, popoutIsOpen } from "@/components/admin/Popout";
 import { useKeysFor, useShortcuts } from "@/components/admin/Shortcuts";
 import { btnPrimary, btnSecondary } from "@/components/admin/ui";
 import { MAX_BLOCKS, type CardArticle, type CardMap, type HomepageBlock, type HomepageLayoutData } from "@/lib/homepage/types";
@@ -564,7 +564,7 @@ function Confirm({
   onCancel: () => void;
 }) {
   return (
-    <div className="space-y-2">
+    <div className={`${fillPopout} space-y-2`}>
       {children}
       <PopoutButtons>
         <button type="button" data-focus className={btnSecondary} disabled={busy} onClick={onCancel}>

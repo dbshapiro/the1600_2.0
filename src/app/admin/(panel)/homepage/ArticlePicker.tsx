@@ -1,12 +1,13 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
+import { PopoutButtons } from "@/components/admin/Popout";
+import { btnPrimary } from "@/components/admin/ui";
 import type { ArticleFilter } from "@/lib/homepage/article-filter";
 import type { CardArticle } from "@/lib/homepage/types";
 import { findArticles, getFilterChoices, type FilterChoice, type FilterChoices } from "./picker-actions";
 import { WriterFilter } from "./WriterFilter";
 
 const btn = "rounded border border-neutral-300 bg-white px-3 py-1.5 text-sm hover:bg-neutral-50 disabled:opacity-50";
-const primary = "rounded bg-neutral-900 px-3 py-1.5 text-sm text-white hover:bg-neutral-700 disabled:opacity-50";
 const field = "w-full rounded border border-neutral-300 bg-white px-2 py-1.5";
 const link = "text-blue-700 hover:underline";
 
@@ -135,10 +136,10 @@ export function ArticlePicker({
   );
 
   return (
-    <div className="space-y-2 text-sm">
+    <div className="space-y-2">
       <input
         ref={searchBox}
-        autoFocus
+        data-focus
         aria-label="Search published articles"
         value={filter.query}
         maxLength={200}
@@ -167,7 +168,7 @@ export function ArticlePicker({
         </div>
         {dropdown("Category", "All categories", "categoryId", choices?.categories)}
       </div>
-      {choicesFailed && <p className="text-red-600">Couldn’t load the filters. Close this box and open it again to retry.</p>}
+      {choicesFailed && <p className="text-red-600">Couldn’t load the filters. Close this window and open it again to retry.</p>}
 
       <div className="flex min-h-5 items-center justify-between gap-2 text-xs text-neutral-600">
         <p role="status">
@@ -210,12 +211,12 @@ export function ArticlePicker({
         </p>
       )}
 
-      {/* Always the same height, so the buttons below don't jump around while searching. */}
+      {/* Always the same height, so the buttons below don't jump around while searching. 26rem is about what everything else needs. */}
       <ul
         ref={list}
         aria-label="Articles"
         aria-busy={loading}
-        className={`h-[34vh] min-h-40 divide-y divide-neutral-200 overflow-y-auto rounded border border-neutral-200 bg-white ${loading && found ? "opacity-60" : ""}`}
+        className={`h-[calc(100dvh-26rem)] max-h-96 min-h-40 divide-y divide-neutral-200 overflow-y-auto rounded border border-neutral-200 bg-white ${loading && found ? "opacity-60" : ""}`}
       >
         {!found && loading && <li className="p-3 text-neutral-500">Loading…</li>}
         {found && !loading && shown.length === 0 && (
@@ -282,10 +283,9 @@ export function ArticlePicker({
         )}
       </ul>
 
-      {/* Sticks to the bottom of the box, so it's in reach on a short screen too. */}
-      <div className="sticky -bottom-3 -mb-3 space-y-2 bg-neutral-50 pb-3 pt-1">
+      <PopoutButtons>
         {ticked.length > 0 && (
-          <ul aria-label="Ticked articles" className="flex max-h-20 flex-wrap gap-1 overflow-y-auto">
+          <ul aria-label="Ticked articles" data-unsaved className="flex w-full max-h-20 flex-wrap gap-1 overflow-y-auto">
             {ticked.map((c) => (
               <li key={c.id} className="flex max-w-56 items-center rounded bg-blue-100 pl-2 text-xs" title={c.title}>
                 <span className="truncate">{c.title}</span>
@@ -305,42 +305,40 @@ export function ArticlePicker({
           </ul>
         )}
         {full && (
-          <p role="alert" className="text-red-600">
+          <p role="alert" className="w-full text-red-600">
             {room <= 0
               ? "This page is full. Remove something from it before adding more."
               : `Only ${room} more ${room === 1 ? "item fits" : "items fit"} on this page. Untick ${ticked.length - room} to add the rest.`}
           </p>
         )}
-        <div className="flex flex-wrap items-center gap-3">
-          <button type="button" disabled={ticked.length === 0 || full} onClick={() => add(ticked)} className={primary}>
-            {ticked.length ? `Add ${count(ticked.length)}` : "Add articles"}
-          </button>
-          {ticked.length === 0 ? (
-            <span className="text-xs text-neutral-600">Tick the articles you want, or press Add on just one.</span>
-          ) : (
-            <>
-              <button
-                type="button"
-                className={link}
-                onClick={() => {
-                  setTicked([]);
-                  backToSearch();
-                }}
-              >
-                Untick all
-              </button>
-              <span role="status" className="text-xs text-neutral-600">
-                {[
-                  hidden > 0 && `${hidden} of the ticked ${hidden === 1 ? "articles isn’t" : "articles aren’t"} in the list above.`,
-                  again > 0 && `${again} ${again === 1 ? "is" : "are"} already on the page.`,
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-              </span>
-            </>
-          )}
-        </div>
-      </div>
+        {ticked.length === 0 ? (
+          <span className="mr-auto text-xs text-neutral-600">Tick the articles you want, or press Add on just one.</span>
+        ) : (
+          <>
+            <button
+              type="button"
+              className={link}
+              onClick={() => {
+                setTicked([]);
+                backToSearch();
+              }}
+            >
+              Untick all
+            </button>
+            <span role="status" className="mr-auto text-xs text-neutral-600">
+              {[
+                hidden > 0 && `${hidden} of the ticked ${hidden === 1 ? "articles isn’t" : "articles aren’t"} in the list above.`,
+                again > 0 && `${again} ${again === 1 ? "is" : "are"} already on the page.`,
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            </span>
+          </>
+        )}
+        <button type="button" disabled={ticked.length === 0 || full} onClick={() => add(ticked)} className={btnPrimary}>
+          {ticked.length ? `Add ${count(ticked.length)}` : "Add articles"}
+        </button>
+      </PopoutButtons>
     </div>
   );
 }

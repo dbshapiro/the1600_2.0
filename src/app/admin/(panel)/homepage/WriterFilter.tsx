@@ -56,7 +56,7 @@ export function WriterFilter({
       e.preventDefault();
       choose(options[active]);
     } else if (e.key === "Escape" && open) {
-      e.stopPropagation(); // close only this list, not the whole box
+      e.preventDefault(); // close only this list, not the whole pop-out
       close();
     }
   }

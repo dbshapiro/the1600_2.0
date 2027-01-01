@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
+import { PopoutButtons } from "@/components/admin/Popout";
+import { btnPrimary, btnSecondary } from "@/components/admin/ui";
 import { planAdd } from "@/lib/homepage/add-many";
 import { MAX_BLOCKS, type CardArticle } from "@/lib/homepage/types";
 import { getMatchingArticles } from "./actions";
@@ -8,8 +10,6 @@ export type EditionOption = { id: string; label: string; count: number };
 /** In tree order: each parent is followed by its subcategories. */
 export type CategoryOption = { id: string; name: string; parentId: string | null };
 
-const btn = "rounded border border-neutral-300 bg-white px-3 py-1.5 text-sm hover:bg-neutral-50 disabled:opacity-50";
-const primary = "rounded bg-neutral-900 px-3 py-1.5 text-sm text-white hover:bg-neutral-700 disabled:opacity-50";
 const select = "w-full rounded border border-neutral-300 bg-white px-2 py-1.5";
 
 const stories = (n: number) => `${n} ${n === 1 ? "story" : "stories"}`;
@@ -90,12 +90,12 @@ export function AddManyPanel({
   }
 
   return (
-    <div className="space-y-3 text-sm">
+    <div className="space-y-3">
       <div className="grid grid-cols-2 gap-3">
         <label className="block">
           <span className="mb-1 block font-medium">Edition</span>
           <select
-            autoFocus={startWith === "edition"}
+            data-focus={startWith === "edition" || undefined}
             value={editionId}
             onChange={(e) => setEditionId(e.target.value)}
             className={select}
@@ -111,7 +111,7 @@ export function AddManyPanel({
         <label className="block">
           <span className="mb-1 block font-medium">Category</span>
           <select
-            autoFocus={startWith === "category"}
+            data-focus={startWith === "category" || undefined}
             value={categoryId}
             onChange={(e) => setCategoryId(e.target.value)}
             className={select}
@@ -170,14 +170,14 @@ export function AddManyPanel({
           beside it, and the rest fill a 3-across grid. Rearrange freely afterwards.
         </p>
       )}
-      <div className="flex gap-2">
-        <button type="button" onClick={() => plan && onAdd(plan.toAdd, replace)} disabled={!canAdd} className={primary}>
-          {canAdd ? `Add ${stories(plan.toAdd.length)}` : "Add stories"}
-        </button>
-        <button type="button" onClick={onClose} className={btn}>
+      <PopoutButtons>
+        <button type="button" onClick={onClose} className={btnSecondary}>
           Cancel
         </button>
-      </div>
+        <button type="button" onClick={() => plan && onAdd(plan.toAdd, replace)} disabled={!canAdd} className={btnPrimary}>
+          {canAdd ? `Add ${stories(plan.toAdd.length)}` : "Add stories"}
+        </button>
+      </PopoutButtons>
     </div>
   );
 }

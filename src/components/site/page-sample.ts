@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { ownerOf, pageKindOf, type DesignId, type PageKind } from "@/lib/homepage/designs";
+import type { WordingInfo } from "@/lib/homepage/wording";
 import { articleInclude } from "@/lib/queries";
 import type { PageParts } from "./PageBlockContent";
 import { getCategory } from "./page-data";
@@ -8,7 +9,13 @@ import { articleParts, editionParts, notFoundParts, sectionParts, writerParts } 
 import { editionTitle } from "./articles";
 
 /** `name` is null when the site has nothing of that kind to show yet. */
-export type PageSample = { kind: PageKind; name: string | null; parts: PageParts };
+export type PageSample = {
+  kind: PageKind;
+  name: string | null;
+  parts: PageParts;
+  /** For one section's own page: its name and description, which that page can word differently. */
+  words?: WordingInfo["words"];
+};
 
 const newest = { publishedAt: "desc" } as const;
 const game = { categories: { some: { position: 0, category: { type: "GAMES" as const } } } };
@@ -38,7 +45,7 @@ export async function pageSample(design: DesignId): Promise<PageSample | null> {
         ? await db.category.findUnique({ where: { id: itemId } })
         : await db.category.findFirst({ where: { type: { not: "GAMES" } }, orderBy: [{ articles: { _count: "desc" } }, { sortOrder: "asc" }] });
       const section = c && (await getCategory(c.slug));
-      if (section) return { kind, name: section.name, parts: await sectionParts(section, 1) };
+      if (section) return { kind, name: section.name, parts: await sectionParts(section, 1), ...(itemId && { words: { pageTitle: section.name, pageSummary: section.description } }) };
       break;
     }
     case "edition": {

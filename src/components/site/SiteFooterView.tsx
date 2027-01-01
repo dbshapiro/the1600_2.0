@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { HomepageGrid } from "@/components/homepage/HomepageGrid";
 import type { HomepageLayoutData } from "@/lib/homepage/types";
+import { usualFooter } from "@/lib/homepage/wording";
 import { pageStyle } from "./PageColors";
 import type { SiteData } from "./SiteHeaderView";
 
@@ -41,7 +42,7 @@ export function SiteFooterView({
           </nav>
         )}
         <p className="mt-6 font-ui text-xs whitespace-pre-line text-muted">
-          {settings.footerText || `© ${new Date().getFullYear()} ${settings.siteName}`}
+          {usualFooter(settings)}
         </p>
         <p className="mt-4">
           <Link href="/admin" className="font-ui text-[0.7rem] text-muted hover:text-accent">

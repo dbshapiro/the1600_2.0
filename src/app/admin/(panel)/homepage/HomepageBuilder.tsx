@@ -23,13 +23,13 @@ import {
 import { colorSlots, PAGE_SLOTS, withColor, type ColorChoice, type ColorRole, type Colors, type ThemeColors } from "@/lib/homepage/colors";
 import type { PageSample } from "@/components/site/page-sample";
 import type { SiteData } from "@/components/site/SiteHeaderView";
-import { closeGaps, removeBlock } from "@/lib/homepage/grid";
+import { closeGaps, place, removeBlock } from "@/lib/homepage/grid";
 import { MenuBar } from "@/components/admin/MenuBar";
 import { itemHandlers, type Menu, type MenuItem } from "@/components/admin/menu-items";
 import { fillPopout, Popout, PopoutButtons, popoutIsActive } from "@/components/admin/Popout";
 import { useKeysFor, useShortcuts } from "@/components/admin/Shortcuts";
 import { btnPrimary, btnSecondary } from "@/components/admin/ui";
-import { MAX_BLOCKS, type CardArticle, type CardMap, type HomepageBlock, type HomepageLayoutData } from "@/lib/homepage/types";
+import { MAX_BLOCKS, type CardArticle, type CardMap, type GridPos, type HomepageBlock, type HomepageLayoutData } from "@/lib/homepage/types";
 import {
   createSnapshot,
   deleteSnapshot,
@@ -227,6 +227,14 @@ export function HomepageBuilder({
     setBlocks((prev) => (replace ? newBlocks : [...prev, ...newBlocks]));
     if (newBlocks.length === 1) setSelectedId(newBlocks[0].id);
     scrollTo.current = newBlocks[0]?.id ?? null;
+  }
+
+  /** Text in an empty spot on the canvas, or at the bottom of the page. Its height is fitted once it's drawn. */
+  function addText(room?: GridPos) {
+    const block = { ...newText(layoutBottom(blocks)), ...room };
+    setBlocks((prev) => (room ? place([...prev, block], block.id, block) : [...prev, block]));
+    setSelectedId(block.id);
+    if (!room) scrollTo.current = block.id;
   }
 
   /** From "Add all articles from…", which has already left out any stories to skip. */
@@ -495,7 +503,7 @@ export function HomepageBuilder({
       items: [
         { id: "homepage.addHeading", label: "Add section heading", onSelect: () => addBlocks([newHeading(layoutBottom(blocks))]) },
         { id: "homepage.addDivider", label: "Add divider", onSelect: () => addBlocks([newDivider(layoutBottom(blocks))]) },
-        { id: "homepage.addText", label: "Add text", onSelect: () => addBlocks([newText(layoutBottom(blocks))]) },
+        { id: "homepage.addText", label: "Add text", onSelect: () => addText() },
         "separator",
         { id: "homepage.colors", label: "Colors…", onSelect: () => openColors(selected ? "block" : "page") },
         { id: "homepage.closeGaps", label: "Close gaps", disabled: !hasGaps, onSelect: () => setBlocks((prev) => closeGaps(prev)) },
@@ -519,7 +527,7 @@ export function HomepageBuilder({
   /** The selected block, or the box its text is typed in. */
   const selectedElement = () => {
     const block = document.querySelector<HTMLElement>(`[data-block-id="${selectedId}"]`);
-    return block?.querySelector<HTMLElement>("input, textarea") ?? block;
+    return block?.querySelector<HTMLElement>("input, textarea, [contenteditable]") ?? block;
   };
 
   return (
@@ -568,13 +576,13 @@ export function HomepageBuilder({
               </label>
             )}
             <p className="text-sm text-neutral-500">
-              Drag a block to move it. Click it to resize it or change its options. Everything snaps to the grid, and blocks in the way move down.{" "}
+              Drag a block to move it. Click it to resize it or change its options. Everything snaps to the grid, and blocks in the way move down. Double-click an empty spot to add text.{" "}
               {isHome
                 ? "Stories without a photo fit their text."
                 : !page
-                  ? `This ${noun} is on every page. Names, logo and text come from Appearance.`
+                  ? `This ${noun} is on every page. Click its text to change it.`
                   : page.kind === "notFound"
-                    ? "Visitors see this when a web address doesn’t exist."
+                    ? "Visitors see this when a web address doesn’t exist. Click its text to change it."
                     : owner
                       ? `Changes here affect only this ${owner.kind}.`
                       : page.name
@@ -604,7 +612,17 @@ export function HomepageBuilder({
         {/* Sticky so the menus stay reachable while scrolling a long page. An open menu goes over a pop-out (z-50) that's in its way. */}
         <div ref={toolbar} className="sticky top-0 z-40 has-aria-expanded:z-60 rounded-lg border bg-white/95 p-1.5 shadow-sm backdrop-blur">
           <div className="flex items-center justify-between">
-            <MenuBar label="Editor menu" menus={menus} />
+            <div className="flex items-center gap-2">
+              <MenuBar label="Editor menu" menus={menus} />
+              <button
+                type="button"
+                className="rounded border border-neutral-300 bg-white px-3 py-1.5 text-sm hover:bg-neutral-50"
+                title={["Add text", keysFor("homepage.addText")].filter(Boolean).join("  ")}
+                onClick={() => addText()}
+              >
+                + Text
+              </button>
+            </div>
             <div className="flex gap-4">
               <button
                 type="button"
@@ -646,6 +664,7 @@ export function HomepageBuilder({
         </div>
 
         <BuilderCanvas
+          design={design}
           blocks={blocks}
           colors={colors}
           cards={cards}
@@ -659,6 +678,7 @@ export function HomepageBuilder({
             if (id) setColorScope("block"); // with the Colors box open, it moves to what was just clicked
           }}
           onColors={() => openColors("block")}
+          onAddText={addText}
           onBlocksChange={onBlocksChange}
           onFit={onFit}
         />

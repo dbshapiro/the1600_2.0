@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { pageBlockLabel, type FieldOption, type PageKind } from "@/lib/homepage/designs";
+import { PageText } from "./PageText";
 import type { CardSize, HomepageBlock, PageBlock } from "@/lib/homepage/types";
 
 /**
@@ -45,6 +46,7 @@ export function PageBlockContent({
   editing = false,
   kind = null,
   fields,
+  typing,
 }: {
   block: PageBlock;
   parts: PageParts;
@@ -52,8 +54,11 @@ export function PageBlockContent({
   /** These two are for the editor, to name a part that has nothing to show. */
   kind?: PageKind | null;
   fields?: readonly FieldOption[];
+  /** The box its words are being typed in. */
+  typing?: ReactNode;
 }) {
-  const part = parts[partKey(block)];
+  const own = typing ?? block.text;
+  const part = own ? <PageText type={block.type} typing={!!typing}>{own}</PageText> : parts[partKey(block)];
   if (!part) {
     if (!editing) return null;
     return (

@@ -1,3 +1,4 @@
+import { PAGE_WORDS } from "@/lib/homepage/wording";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
@@ -37,7 +38,7 @@ export default async function EditionPage({ params }: Props) {
   return (
     <div className="mx-auto max-w-5xl px-4 pt-10 pb-12">
       <header className="mb-10 border-b-2 border-primary pb-6 text-center">
-        <p className="font-ui text-xs font-semibold tracking-[0.16em] text-accent uppercase">The Print Edition</p>
+        <p className="font-ui text-xs font-semibold tracking-[0.16em] text-accent uppercase">{PAGE_WORDS.edition.pageKicker}</p>
         <h1 className="mt-2 font-heading text-4xl font-bold text-primary sm:text-6xl">{editionTitle(edition.label)}</h1>
         <p className="mt-3 font-ui text-xs tracking-[0.1em] text-muted uppercase">
           {total} {total === 1 ? "article" : "articles"}

@@ -13,6 +13,8 @@ export const ROW_HEIGHT = 40; // px per grid row unit
 export const MAX_BLOCK_ROWS = 200;
 /** Most blocks one layout can hold; a bigger one can't be saved. */
 export const MAX_BLOCKS = 500;
+/** Longest a built-in part's own words can be, such as the tagline's. */
+export const MAX_WORDS = 1000;
 
 /**
  * Gap between grid items in px: [horizontal, vertical]. Vertical is 0 because
@@ -83,6 +85,8 @@ export type SiteBlock = {
   align?: Align;
   /** For the logo and the site name. */
   size?: CardSize;
+  /** Words to show instead of the usual ones (see wording.ts). */
+  text?: string;
 } & BlockBase;
 
 /** Parts of an article, game, section, edition, writer or "not found" page. Which page has which is in designs.ts. */
@@ -110,6 +114,8 @@ export type PageBlock = {
   size?: CardSize;
   /** For "pageField": the key of the custom article field it shows. */
   field?: string;
+  /** Words to show instead of the usual ones (see wording.ts). */
+  text?: string;
 } & BlockBase;
 
 export type HomepageBlock = ArticleBlock | HeadingBlock | DividerBlock | TextBlock | SiteBlock | PageBlock;

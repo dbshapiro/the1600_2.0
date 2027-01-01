@@ -48,6 +48,19 @@ export function snapResize(start: GridPos, edge: Edge, dx: number, dy: number, w
   return { x: left, y: top, w: right - left, h: bottom - top };
 }
 
+/** The space around an empty cell for a new block up to `want` columns wide, or null if something is there. Grows to the right first. */
+export function roomAt(blocks: readonly GridPos[], x: number, y: number, want: number): GridPos | null {
+  const free = (pos: GridPos) => pos.x >= 0 && pos.x + pos.w <= GRID_COLUMNS && !blocks.some((b) => overlaps(b, pos));
+  let room: GridPos = { x, y, w: 1, h: 1 };
+  if (!free(room)) return null;
+  while (room.w < want) {
+    const wider = [{ ...room, w: room.w + 1 }, { ...room, x: room.x - 1, w: room.w + 1 }].find(free);
+    if (!wider) break;
+    room = wider;
+  }
+  return room;
+}
+
 /** Put a block somewhere, moving anything in the way down just far enough. */
 export function place<T extends Placed>(blocks: readonly T[], id: string, pos: GridPos): T[] {
   const moved = blocks.find((b) => b.id === id);

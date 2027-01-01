@@ -41,6 +41,7 @@ function draw({
   fields,
   editing = false,
   eager = false,
+  typing,
 }: {
   block: HomepageBlock;
   cards: CardMap;
@@ -52,6 +53,8 @@ function draw({
   fields?: readonly FieldOption[];
   editing?: boolean;
   eager?: boolean;
+  /** In the editor, the box a built-in part's words are being typed in. */
+  typing?: ReactNode;
 }) {
   switch (block.type) {
     case "article": {
@@ -73,8 +76,8 @@ function draw({
     case "text":
       return <TextContent block={block} />;
     default:
-      if (isPageBlock(block)) return <PageBlockContent block={block} parts={parts ?? {}} editing={editing} kind={kind} fields={fields} />;
-      return site ? <SiteBlockContent block={block} site={site} editing={editing} /> : null;
+      if (isPageBlock(block)) return <PageBlockContent block={block} parts={parts ?? {}} editing={editing} kind={kind} fields={fields} typing={typing} />;
+      return site ? <SiteBlockContent block={block} site={site} editing={editing} typing={typing} /> : null;
   }
 }
 

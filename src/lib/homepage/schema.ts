@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { COLOR_ROLES, THEME_COLORS, type ColorRole } from "./colors";
-import { designInfo, mayHold, PAGE_BLOCK_TYPES, type DesignId } from "./designs";
-import { GRID_COLUMNS, MAX_BLOCK_ROWS, MAX_BLOCKS, type HomepageBlock, type HomepageLayoutData } from "./types";
+import { designInfo, isPageBlock, isSiteBlock, mayHold, PAGE_BLOCK_TYPES, type DesignId } from "./designs";
+import { canReword } from "./wording";
+import { GRID_COLUMNS, MAX_BLOCK_ROWS, MAX_BLOCKS, MAX_WORDS, type HomepageBlock, type HomepageLayoutData } from "./types";
 
 /**
  * Runtime validation for layout JSON. TypeScript types vanish at runtime, and
@@ -87,6 +88,7 @@ const siteBlock = z.object({
   id: blockId,
   type: z.enum(["logo", "name", "tagline", "edition", "menu", "sections", "footerText", "adminLink"]),
   align,
+  text: z.string().max(MAX_WORDS).optional(),
   size: z.enum(["sm", "md", "lg", "xl"]).optional(),
   ...position,
 });
@@ -95,6 +97,7 @@ const pageBlock = z.object({
   id: blockId,
   type: z.enum(PAGE_BLOCK_TYPES),
   align,
+  text: z.string().max(MAX_WORDS).optional(),
   size: z.enum(["sm", "md", "lg", "xl"]).optional(),
   field: z.string().min(1).max(100).optional(),
   ...position,
@@ -125,6 +128,8 @@ export type LayoutCheck = { ok: true; layout: HomepageLayoutData } | { ok: false
 export function checkLayout(json: unknown, design: DesignId = "home"): LayoutCheck {
   const r = layoutSchema.safeParse(json);
   if (r.success) {
+    const reworded = r.data.blocks.find((b) => (isSiteBlock(b) || isPageBlock(b)) && b.text !== undefined && !canReword(design, b));
+    if (reworded) return { ok: false, error: `Invalid layout: the words of one of these blocks can’t be changed on the ${designInfo(design).noun}` };
     if (r.data.blocks.every((b) => mayHold(design, b))) return { ok: true, layout: r.data };
     return { ok: false, error: `Invalid layout: the ${designInfo(design).noun} can’t hold one of these blocks` };
   }

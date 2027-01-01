@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closeGaps, drop, fitHeights, overlaps, place, removeBlock, snapMove, snapResize } from "./grid";
+import { closeGaps, drop, fitHeights, overlaps, place, removeBlock, roomAt, snapMove, snapResize } from "./grid";
 import { CANVAS_WIDTH, GRID_COLUMNS } from "./types";
 
 const b = (id: string, x: number, y: number, w: number, h: number) => ({ id, x, y, w, h });
@@ -135,4 +135,12 @@ describe("fitting heights", () => {
       expect(out.some((p, i) => out.some((q, j) => i < j && overlaps(p, q)))).toBe(false);
     }
   });
+});
+
+it("finds room for new text around an empty cell", () => {
+  const at = (x: number, y: number, w: number, h: number) => ({ x, y, w, h });
+  expect(roomAt([], 2, 5, 4)).toEqual(at(2, 5, 4, 1));
+  expect(roomAt([], 11, 0, 4)).toEqual(at(8, 0, 4, 1)); // the right edge: grows left
+  expect(roomAt([at(4, 0, 4, 2), at(0, 0, 2, 2)], 3, 1, 4)).toEqual(at(2, 1, 2, 1)); // only the gap between two blocks
+  expect(roomAt([at(4, 0, 4, 2)], 5, 1, 4)).toBeNull();
 });

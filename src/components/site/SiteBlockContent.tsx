@@ -1,6 +1,8 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { CardSize, SiteBlock } from "@/lib/homepage/types";
 import { SITE_BLOCKS } from "@/lib/homepage/designs";
+import { ADMIN_LINK, usualFooter } from "@/lib/homepage/wording";
 import { MediaImage } from "./MediaImage";
 import { SectionNav } from "./SectionNav";
 import type { SiteData } from "./SiteHeaderView";
@@ -16,9 +18,20 @@ const TEXT = { left: "text-left", center: "text-center", right: "text-right" };
 const ROW = { left: "justify-start", center: "justify-center", right: "justify-end" };
 
 /** A block that shows part of the site itself, such as its logo or menu. */
-export function SiteBlockContent({ block, site, editing = false }: { block: SiteBlock; site: SiteData; editing?: boolean }) {
+export function SiteBlockContent({
+  block,
+  site,
+  editing = false,
+  typing,
+}: {
+  block: SiteBlock;
+  site: SiteData;
+  editing?: boolean;
+  /** The box its words are being typed in. */
+  typing?: ReactNode;
+}) {
   const align = block.align ?? "center";
-  const inside = draw(block, site, editing);
+  const inside = draw(block, site, editing, typing);
   if (!inside) {
     // Visitors see nothing; an editor needs something to click on.
     if (!editing) return null;
@@ -39,22 +52,26 @@ export function SiteBlockContent({ block, site, editing = false }: { block: Site
   );
 }
 
-function draw(block: SiteBlock, { settings, edition, items }: SiteData, editing: boolean) {
+function draw(block: SiteBlock, { settings, edition, items }: SiteData, editing: boolean, typing: ReactNode) {
+  const words = (usual: string) => typing ?? (block.text || usual);
   const size = block.size ?? "md";
   switch (block.type) {
     case "logo":
-    case "name":
+    case "name": {
+      const name = <span className={`block font-heading leading-none font-bold tracking-tight text-primary ${NAME[size]}`}>{words(settings.siteName)}</span>;
+      if (typing) return name; // not a link, or a click would leave the editor
       return (
         <Link href="/" className="inline-block max-w-full" aria-label={`${settings.siteName} home`}>
           {block.type === "logo" && settings.logo ? (
             <MediaImage media={settings.logo} alt={settings.siteName} priority className={`h-auto w-auto max-w-full ${PICTURE[size]}`} />
           ) : (
-            <span className={`block font-heading leading-none font-bold tracking-tight text-primary ${NAME[size]}`}>{settings.siteName}</span>
+            name
           )}
         </Link>
       );
+    }
     case "tagline":
-      return settings.tagline && <p className="font-body text-sm text-muted italic">{settings.tagline}</p>;
+      return words(settings.tagline) && <p className="font-body text-sm text-muted italic">{words(settings.tagline)}</p>;
     case "edition":
       return (
         edition && (
@@ -88,13 +105,14 @@ function draw(block: SiteBlock, { settings, edition, items }: SiteData, editing:
     case "footerText":
       return (
         <p className="font-ui text-xs whitespace-pre-line text-muted">
-          {settings.footerText || `© ${new Date().getFullYear()} ${settings.siteName}`}
+          {words(usualFooter(settings))}
         </p>
       );
     case "adminLink":
+      if (typing) return <span className="font-ui text-[0.7rem] text-muted">{typing}</span>;
       return (
         <Link href="/admin" prefetch={editing ? false : undefined} className="font-ui text-[0.7rem] text-muted hover:text-accent">
-          Admin
+          {words(ADMIN_LINK)}
         </Link>
       );
   }

@@ -4,6 +4,7 @@ import type { Edition, Media, Writer } from "@/generated/prisma/client";
 import { dayOf } from "@/lib/articles/dates";
 import { db } from "@/lib/db";
 import { getFieldDefinitions, type ArticleWithRelations } from "@/lib/queries";
+import { PAGE_WORDS } from "@/lib/homepage/wording";
 import { renderRichText } from "@/lib/richtext-server";
 import { ArticleList } from "./ArticleListItem";
 import { editionTitle, formatDate, listArticles } from "./articles";
@@ -15,6 +16,7 @@ import { GameEmbed } from "./GameEmbed";
 import { MediaImage } from "./MediaImage";
 import { partKey, type PageParts } from "./PageBlockContent";
 import { editionArticles, sectionArticles, type EditionGroup, type SectionWithFamily } from "./page-data";
+import { kickerClass, PageText } from "./PageText";
 import { Pagination } from "./Pagination";
 
 /**
@@ -23,10 +25,9 @@ import { Pagination } from "./Pagination";
  * part (PageBlockContent), so they're left unset here.
  */
 
-const kicker = "font-ui text-xs font-semibold tracking-[0.14em] text-accent uppercase";
 const small = "font-ui text-xs tracking-[0.1em] text-muted uppercase";
-const title = (text: string) => <h1 className="font-heading leading-tight font-bold text-primary">{text}</h1>;
-const summary = (text: string) => text.trim() && <p className="font-body leading-snug whitespace-pre-line text-muted">{text}</p>;
+const title = (text: string) => <PageText type="pageTitle">{text}</PageText>;
+const summary = (text: string) => text.trim() && <PageText type="pageSummary">{text}</PageText>;
 const count = (n: number) => (
   <p className={small}>
     {n} {n === 1 ? "article" : "articles"}
@@ -106,7 +107,7 @@ export async function sectionParts(section: SectionWithFamily, page: number): Pr
   const { articles, pageCount, total } = await sectionArticles(section.id, page);
   return {
     pageKicker: section.parent && (
-      <Link href={`/category/${section.parent.slug}`} className={`${kicker} hover:underline`}>
+      <Link href={`/category/${section.parent.slug}`} className={`${kickerClass} hover:underline`}>
         {section.parent.name}
       </Link>
     ),
@@ -143,7 +144,7 @@ export async function sectionParts(section: SectionWithFamily, page: number): Pr
 export async function editionParts(edition: Edition): Promise<PageParts> {
   const { groups, total } = await editionArticles(edition.id);
   return {
-    pageKicker: <p className={kicker}>The Print Edition</p>,
+    pageKicker: <PageText type="pageKicker">{PAGE_WORDS.edition.pageKicker}</PageText>,
     pageTitle: title(editionTitle(edition.label)),
     pageCount: count(total),
     pageList: (
@@ -173,16 +174,9 @@ export async function writerParts(writer: Writer & { photo: Media | null }, page
 }
 
 export function notFoundParts(): PageParts {
-  return {
-    pageKicker: <p className={kicker}>404</p>,
-    pageTitle: title("Page not found"),
-    pageSummary: summary("The story you’re looking for may have moved or hasn’t been published yet."),
-    pageHomeLink: (
-      <Link href="/" className="inline-block border border-rule px-5 py-2 font-ui text-sm text-primary hover:border-accent hover:text-accent">
-        Back to the front page
-      </Link>
-    ),
-  };
+  return Object.fromEntries(
+    Object.entries(PAGE_WORDS.notFound).map(([type, words]) => [type, <PageText key={type} type={type as keyof typeof PAGE_WORDS.notFound}>{words}</PageText>]),
+  );
 }
 
 /** An edition's articles under their sections' names. */

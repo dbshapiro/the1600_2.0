@@ -59,6 +59,7 @@ admin. A folder under `src/app` is a web address, and its `page.tsx` is the page
 | AI providers | `src/lib/ai/` |
 | Homepage grid | `src/lib/homepage/`, `src/components/homepage/` |
 | What the site editor can design, and its blocks | `src/lib/homepage/designs.ts`. Header and footer blocks: `src/components/site/SiteBlockContent.tsx`. Parts of article, section and other pages: `page-parts.tsx` and `PageBlockContent.tsx` beside it |
+| Which built-in words can be typed over in the site editor, and the originals | `src/lib/homepage/wording.ts` |
 | What can be colored in the site editor | `src/lib/homepage/colors.ts` (the list for each kind of block), `ColorsPanel.tsx` in `src/app/admin/(panel)/homepage/` |
 | How a designed page fits each article's real content | `src/lib/homepage/flow.ts` (turns the grid into rows and columns that grow with the text) |
 | The homepage editor's boxes (and how they take turns with the page) | `src/components/admin/Popout.tsx` |

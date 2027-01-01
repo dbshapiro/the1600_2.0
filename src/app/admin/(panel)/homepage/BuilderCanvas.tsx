@@ -2,15 +2,17 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { alignClass, BlockColors, BlockContent, headingBox, TextContent } from "@/components/homepage/BlockContent";
 import { popoutIsActive } from "@/components/admin/Popout";
+import { EditableText } from "./EditableText";
 import { RuleLines } from "@/components/homepage/HomepageGrid";
 import { pageStyle } from "@/components/site/PageColors";
 import type { Colors } from "@/lib/homepage/colors";
-import { computeRules, layoutBottom, type BlockRules } from "@/lib/homepage/arrange";
-import { hasSize, isPageBlock, isSiteBlock, pageBlockLabel, SITE_BLOCKS, type FieldOption, type PageKind } from "@/lib/homepage/designs";
+import { computeRules, layoutBottom, SAMPLE_HEADING, SAMPLE_TEXT, type BlockRules } from "@/lib/homepage/arrange";
+import { hasSize, isPageBlock, isSiteBlock, pageBlockLabel, SITE_BLOCKS, type DesignId, type FieldOption, type PageKind } from "@/lib/homepage/designs";
 import { withMoreFields, type PageParts } from "@/components/site/PageBlockContent";
 import type { SiteData } from "@/components/site/SiteHeaderView";
 import { fitsText, heightWithPhoto } from "@/lib/homepage/fit";
-import { columnStep, drop, fitHeights, place, removeBlock, snapMove, snapResize, type Edge } from "@/lib/homepage/grid";
+import { isMultiline, usualWords, wordsFrom, type WordingInfo } from "@/lib/homepage/wording";
+import { columnStep, drop, fitHeights, place, removeBlock, roomAt, snapMove, snapResize, type Edge } from "@/lib/homepage/grid";
 import {
   CANVAS_WIDTH,
   GRID_GAP_X,
@@ -35,9 +37,10 @@ const minWidth = (b: HomepageBlock) => (b.type === "article" ? 2 : 1);
 /** Grid cells → px on the canvas. */
 const toPx = (p: GridPos) => ({ left: p.x * STEP, top: p.y * ROW_HEIGHT, width: p.w * STEP - GRID_GAP_X, height: p.h * ROW_HEIGHT });
 
-export type PageFill = { kind: PageKind; parts: PageParts; fields: FieldOption[] };
+export type PageFill = { kind: PageKind; parts: PageParts; fields: FieldOption[]; words?: WordingInfo["words"] };
 
 type Props = {
+  design: DesignId;
   blocks: HomepageBlock[];
   /** The whole page's own colors. */
   colors: Colors | undefined;
@@ -53,6 +56,8 @@ type Props = {
   onSelect: (id: string | null) => void;
   /** Open the Colors box for the selected block. */
   onColors: () => void;
+  /** An empty spot was double-clicked: put text there. */
+  onAddText: (room: GridPos) => void;
   onBlocksChange: (update: (prev: HomepageBlock[]) => HomepageBlock[]) => void;
   /** Called with the corrected page when some blocks were too short or too tall for their content. */
   onFit: (blocks: HomepageBlock[]) => void;
@@ -71,7 +76,7 @@ type Drag = { id: string; edge: Edge | null; dx: number; dy: number; from: GridP
  * Where things land is decided in src/lib/homepage/grid.ts; this file only
  * draws it and listens to the mouse and keyboard.
  */
-export function BuilderCanvas({ blocks, colors, cards, site, page: pageFill, ruled, empty, selectedId, onSelect, onColors, onBlocksChange, onFit }: Props) {
+export function BuilderCanvas({ design, blocks, colors, cards, site, page: pageFill, ruled, empty, selectedId, onSelect, onColors, onAddText, onBlocksChange, onFit }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0); // 0 until measured in the browser
@@ -251,6 +256,13 @@ export function BuilderCanvas({ blocks, colors, cards, site, page: pageFill, rul
             // Clicking empty paper deselects.
             if (!(e.target as HTMLElement).closest("[data-block-id]")) onSelect(null);
           }}
+          onDoubleClick={(e) => {
+            if ((e.target as HTMLElement).closest("[data-block-id]")) return;
+            const r = paper.current!.getBoundingClientRect();
+            const [x, y] = [Math.floor((e.clientX - r.left) / scale / STEP), Math.floor((e.clientY - r.top) / scale / ROW_HEIGHT)];
+            const room = y >= 0 && y < rows ? roomAt(blocks, x, y, 4) : null;
+            if (room) onAddText(room);
+          }}
         >
           <div ref={paper} className="relative" style={{ height: rows * ROW_HEIGHT }}>
             <GridOverlay strong={!!drag} scale={scale} />
@@ -275,6 +287,8 @@ export function BuilderCanvas({ blocks, colors, cards, site, page: pageFill, rul
                   role="group"
                   aria-label={blockLabel(b, cards, page)}
                   onKeyDown={(e) => {
+                    // Stop typing, so the arrow and Delete keys work on the block itself.
+                    if (e.key === "Escape" && e.target !== e.currentTarget) e.currentTarget.focus({ preventScroll: true });
                     if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && e.target === e.currentTarget) onSelect(b.id);
                   }}
                   onPointerDown={(e) => {
@@ -294,6 +308,7 @@ export function BuilderCanvas({ blocks, colors, cards, site, page: pageFill, rul
                   style={moving ? { ...px, left: px.left + drag!.dx, top: px.top + drag!.dy } : px}
                 >
                   <GridBlock
+                    design={design}
                     block={b}
                     cards={cards}
                     site={site}
@@ -420,6 +435,7 @@ function ResizeHandles({ scale, sidesOnly }: { scale: number; sidesOnly: boolean
 }
 
 function GridBlock({
+  design,
   block,
   cards,
   site,
@@ -433,6 +449,7 @@ function GridBlock({
   onColors,
   onRemove,
 }: {
+  design: DesignId;
   block: HomepageBlock;
   cards: CardMap;
   site: SiteData;
@@ -448,6 +465,11 @@ function GridBlock({
   onRemove: () => void;
 }) {
   const card = block.type === "article" ? cards[block.articleId] : undefined;
+  const builtIn = isSiteBlock(block) || isPageBlock(block);
+  const usual = builtIn ? usualWords(design, block, { settings: site.settings, words: page?.words }) : null;
+  const typing = builtIn && selected && usual !== null && (
+    <EditableText text={block.text} usual={usual} label={blockLabel(block, cards, page)} multiline={isMultiline(block)} onChange={(text) => onChange({ text })} />
+  );
 
   // Undo the canvas shrink so controls stay a readable size.
   const counterScale = { transform: `scale(${1 / scale})` };
@@ -479,6 +501,7 @@ function GridBlock({
             <div className={headingBox(block)}>
               <input
                 autoFocus
+                onFocus={(e) => e.target.value === SAMPLE_HEADING && e.target.select()}
                 value={block.text}
                 maxLength={200}
                 onChange={(e) => onChange({ text: e.target.value })}
@@ -495,6 +518,7 @@ function GridBlock({
             </div>
             <textarea
               autoFocus
+              onFocus={(e) => e.target.value === SAMPLE_TEXT && e.target.select()}
               value={block.text}
               maxLength={5000}
               onChange={(e) => onChange({ text: e.target.value })}
@@ -502,10 +526,14 @@ function GridBlock({
               className={`absolute inset-0 block h-full w-full ${alignClass(block.align)} cursor-text resize-none overflow-hidden bg-transparent py-3 font-body text-base leading-relaxed text-ink outline-none ${block.colors?.bg ? "px-3" : ""}`}
             />
           </BlockColors>
+        ) : builtIn && usual === "" && !block.text && !typing ? (
+          <div className="flex h-full min-h-10 items-center justify-center border border-dashed border-neutral-400 px-3 font-sans text-xs text-neutral-500">
+            {blockLabel(block, cards, page)}: click to write one
+          </div>
         ) : (
           // Links and menus are for visitors. `inert` passes clicks through to the block itself.
-          <div className="h-full" inert={isSiteBlock(block) || isPageBlock(block)}>
-            <BlockContent block={block} cards={cards} site={site} {...page} editing />
+          <div className="h-full" inert={builtIn && !typing}>
+            <BlockContent block={block} cards={cards} site={site} {...page} editing typing={typing || undefined} />
           </div>
         )}
       </div>
@@ -515,7 +543,7 @@ function GridBlock({
         <>
           <ResizeHandles scale={scale} sidesOnly={fitsText(block, cards)} />
           <div ref={bar} className="absolute bottom-full z-20 mb-3 origin-bottom-left" style={{ ...counterScale, left: barLeft, width: "max-content", maxWidth: CANVAS_WIDTH * scale }}>
-            <ControlBar name={isPageBlock(block) ? blockLabel(block, cards, page) : undefined} block={block} onChange={onChange} onColors={onColors} onRemove={onRemove} href={card?.href} />
+            <ControlBar name={isPageBlock(block) ? blockLabel(block, cards, page) : undefined} block={block} canType={usual !== null} from={usual === null ? wordsFrom(design, block) : null} onChange={onChange} onColors={onColors} onRemove={onRemove} href={card?.href} />
           </div>
         </>
       )}
@@ -554,6 +582,8 @@ const seg = (active: boolean) =>
 function ControlBar({
   name,
   block,
+  canType,
+  from,
   onChange,
   onColors,
   onRemove,
@@ -562,6 +592,10 @@ function ControlBar({
   /** What the block is, where that isn't obvious from looking at it. */
   name?: string;
   block: HomepageBlock;
+  /** A built-in part whose words can be typed over. */
+  canType: boolean;
+  /** Where its words come from, if they can't be. */
+  from: { label: string; href?: string } | null;
   onChange: (patch: Partial<HomepageBlock>) => void;
   onColors: () => void;
   onRemove: () => void;
@@ -629,9 +663,22 @@ function ControlBar({
           />
         </label>
       )}
-      {(block.type === "heading" || block.type === "text") && (
+      {(canType || block.type === "heading" || block.type === "text") && (
         <span className="text-xs text-neutral-500">Type directly in the block to edit</span>
       )}
+      {canType && "text" in block && block.text !== undefined && (
+        <button type="button" onClick={() => onChange({ text: undefined })} className="text-xs text-neutral-700 underline" title="Go back to the words it came with">
+          Use the usual text
+        </button>
+      )}
+      {from &&
+        (from.href ? (
+          <a href={from.href} target="_blank" rel="noreferrer" className="text-xs text-neutral-700 underline">
+            {from.label} ↗
+          </a>
+        ) : (
+          <span className="text-xs text-neutral-500">{from.label}</span>
+        ))}
 
       {block.type !== "article" && hasSize(block) && "size" in block && (
         <Segmented label="Size" options={SIZES} value={block.size ?? "md"} onChange={(size) => onChange({ size })} />

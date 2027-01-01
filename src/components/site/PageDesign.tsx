@@ -11,7 +11,7 @@ import { partKey, withMoreFields, type PageParts } from "./PageBlockContent";
 export function PageDesign({ design: { blocks, colors }, parts, as: Tag = "div" }: { design: HomepageLayoutData; parts: PageParts; as?: "div" | "article" }) {
   parts = withMoreFields(parts, blocks);
   // An article without, say, a subtitle has no hole where one would be.
-  const shown = blocks.filter((b) => isPageBlock(b) && !parts[partKey(b)]).reduce((rest, b) => removeBlock(rest, b.id), blocks);
+  const shown = blocks.filter((b) => isPageBlock(b) && !b.text && !parts[partKey(b)]).reduce((rest, b) => removeBlock(rest, b.id), blocks);
   return (
     <PageColors colors={colors}>
       <Tag className="mx-auto w-full max-w-[1152px] px-4 pt-6 pb-12">

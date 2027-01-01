@@ -105,8 +105,12 @@ export function autoArrange(
   return blocks;
 }
 
+/** What a new heading or text says until someone types over it. */
+export const SAMPLE_HEADING = "Section heading";
+export const SAMPLE_TEXT = "Write something here…";
+
 export function newHeading(y: number, makeId = newBlockId): HeadingBlock {
-  return { id: makeId(), type: "heading", text: "Section heading", x: 0, y, w: GRID_COLUMNS, h: 1 };
+  return { id: makeId(), type: "heading", text: SAMPLE_HEADING, x: 0, y, w: GRID_COLUMNS, h: 1 };
 }
 
 export function newDivider(y: number, makeId = newBlockId): DividerBlock {
@@ -114,7 +118,7 @@ export function newDivider(y: number, makeId = newBlockId): DividerBlock {
 }
 
 export function newText(y: number, makeId = newBlockId): TextBlock {
-  return { id: makeId(), type: "text", text: "Write something here…", x: 0, y, w: 4, h: 3 };
+  return { id: makeId(), type: "text", text: SAMPLE_TEXT, x: 0, y, w: 4, h: 3 };
 }
 
 export function newArticleBlock(item: ArrangeItem, y: number, makeId = newBlockId): ArticleBlock {

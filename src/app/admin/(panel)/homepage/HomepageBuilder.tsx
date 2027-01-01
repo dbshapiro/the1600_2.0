@@ -410,8 +410,13 @@ export function HomepageBuilder({
   // Each item's `id` gives it its keyboard shortcut (see src/lib/shortcuts/list.ts).
   // Clear is in the File menu and is also a button beside Publish.
   const clearItem: MenuItem = { id: "homepage.clear", label: `Clear ${noun}…`, disabled: nothing || !!busy, onSelect: () => openPanel("clear") };
-  const menus: Menu[] = [
-    {
+  /** A page needs only one of each part, so those already on it are ticked and can't be added again. */
+  const addPart = (label: string, onPage: boolean, make: () => HomepageBlock): MenuItem => ({
+    label: onPage ? `✓ ${label}` : label,
+    disabled: onPage,
+    onSelect: () => addBlocks([make()]),
+  });
+  const menus: Menu[] = [    {
       label: "File",
       items: [
         { id: "homepage.save", label: "Save draft", disabled: !dirty || !!busy, onSelect: save },
@@ -443,17 +448,15 @@ export function HomepageBuilder({
     } : page ? {
       label: "Add",
       items: [
-        ...PAGE_BLOCKS[page.kind].map(([type, label]) => ({
-          label,
-          disabled: blocks.some((b) => b.type === type), // one of each is enough
-          onSelect: () => addBlocks([newPageBlock(type, layoutBottom(blocks))]),
-        })),
+        ...PAGE_BLOCKS[page.kind].map(([type, label]) =>
+          addPart(label, blocks.some((b) => b.type === type), () => newPageBlock(type, layoutBottom(blocks))),
+        ),
         ...(page.fields.length ? (["separator"] as const) : []),
-        ...page.fields.map(({ key, label }) => ({
-          label,
-          disabled: blocks.some((b) => b.type === "pageField" && b.field === key),
-          onSelect: () => addBlocks([newPageBlock("pageField", layoutBottom(blocks), { field: key })]),
-        })),
+        ...page.fields.map(({ key, label }) =>
+          addPart(label, blocks.some((b) => b.type === "pageField" && b.field === key), () =>
+            newPageBlock("pageField", layoutBottom(blocks), { field: key }),
+          ),
+        ),
       ],
     } : {
       label: "Add",
@@ -512,8 +515,8 @@ export function HomepageBuilder({
                     <a
                       key={d}
                       href={d === "home" ? "/admin/homepage" : `/admin/homepage?design=${d}`}
-                      aria-current={d === design ? "page" : undefined}
-                      className={`border-r border-neutral-300 px-3 py-1 last:border-r-0 ${d === design ? "bg-neutral-900 text-white" : "bg-white hover:bg-neutral-100"}`}
+                      aria-current={d === (owner?.kind ?? design) ? "page" : undefined}
+                      className={`border-r border-neutral-300 px-3 py-1 last:border-r-0 ${d === (owner?.kind ?? design) ? "bg-neutral-900 text-white" : "bg-white hover:bg-neutral-100"}`}
                     >
                       {designInfo(d).label}
                     </a>
@@ -522,7 +525,7 @@ export function HomepageBuilder({
               )}
             </div>
             {scopes.length > 1 && (
-              <label className="mt-2 flex items-center gap-2 text-sm">
+              <label className="my-2 flex items-center gap-2 text-sm">
                 This design is for
                 <select
                   value={design}

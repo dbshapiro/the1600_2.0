@@ -122,7 +122,8 @@ model Article {
   embedHtml        String        @default("") // games: pasted embed code, rendered in a sandboxed iframe
   customValues     Json          @default("{}") // { [FieldDefinition.key]: value }
   status           ArticleStatus @default(DRAFT)
-  publishedAt      DateTime?
+  publishedAt      DateTime? // the day to show and sort by; read it with src/lib/articles/dates.ts
+  showDate         Boolean       @default(false) // print publishedAt next to the byline?
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 

@@ -89,9 +89,9 @@ export function byline(a: ArticleRecord): string {
   return "By " + (names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 }
 
-/** "Published March 4, 2026", or a clear warning that this never went public. */
+/** "Published March 4, 2026" if the article shows its date, or a clear warning that this never went public. */
 export function statusLine(a: ArticleRecord): string {
   if (a.status === "DRAFT") return "DRAFT (not published)";
-  if (!a.publishedAt) return "";
+  if (!a.showDate || !a.publishedAt) return "";
   return "Published " + new Date(a.publishedAt).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
 }

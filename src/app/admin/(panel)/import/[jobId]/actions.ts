@@ -8,6 +8,7 @@ import { revalidateSite } from "@/lib/revalidate";
 import { uniqueSlug } from "@/lib/slug";
 import { editionLabel, editionSlug, editionSortKey, parseEdition } from "@/lib/editions";
 import type { Prisma } from "@/generated/prisma/client";
+import { schoolNow } from "@/lib/articles/dates";
 import { attempt, type ActionResult } from "@/lib/articles/result";
 import { commitJob } from "@/lib/import/commit";
 import { deleteImportJob, importContents } from "@/lib/import/jobs";
@@ -228,8 +229,12 @@ export async function createDrafts(jobId: string) {
 export async function publishAll(jobId: string) {
   await requireAdmin();
   const items = await db.importItem.findMany({ where: { jobId, articleId: { not: null } }, select: { articleId: true } });
-  const ids = items.map((i) => i.articleId!) ;
-  const res = await db.article.updateMany({ where: { id: { in: ids }, status: "DRAFT" }, data: { status: "PUBLISHED", publishedAt: new Date() } });
+  const drafts = { id: { in: items.map((i) => i.articleId!) }, status: "DRAFT" as const };
+  const [, res] = await db.$transaction([
+    // Keep any date already chosen on a draft; only blank ones become today.
+    db.article.updateMany({ where: { ...drafts, publishedAt: null }, data: { publishedAt: schoolNow() } }),
+    db.article.updateMany({ where: drafts, data: { status: "PUBLISHED" } }),
+  ]);
   revalidateSite();
   return { published: res.count };
 }

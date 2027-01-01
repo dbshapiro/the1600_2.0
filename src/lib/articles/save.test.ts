@@ -135,6 +135,50 @@ describe("saveArticle", () => {
     expect(state.articles[0].status).toBe("DRAFT");
   });
 
+  describe("publication date", () => {
+    const save = (input: object) => saveArticle({ id: "existing", title: "Big News", body: doc, ...input });
+    const stored = () => state.articles[0].publishedAt as Date | null;
+
+    it("hides the date unless it's turned on, and then remembers that", async () => {
+      await save({});
+      expect(state.articles[0].showDate).toBe(false);
+      await save({ showDate: true });
+      await save({});
+      expect(state.articles[0].showDate).toBe(true);
+    });
+
+    it("keeps a date chosen on a draft when it's published", async () => {
+      await save({ publishedAt: "2026-09-15" });
+      const r = await save({ status: "PUBLISHED" }); // as the bulk "Publish" does
+      expect(stored()).toEqual(new Date("2026-09-15T00:00:00.000Z"));
+      expect(r.ok && r.article.publishedAt).toBe("2026-09-15");
+    });
+
+    it("keeps the stored time when the day is the same, and replaces it when it isn't", async () => {
+      const exact = new Date("2026-10-01T23:45:12.345Z");
+      state.articles[0].publishedAt = exact;
+      await save({ status: "PUBLISHED", publishedAt: "2026-10-01" });
+      expect(stored()).toBe(exact);
+      await save({ status: "PUBLISHED", publishedAt: "2026-10-02" });
+      expect(stored()).toEqual(new Date("2026-10-02T00:00:00.000Z"));
+    });
+
+    it("can be cleared on a draft; a published article with no date gets today", async () => {
+      state.articles[0].publishedAt = new Date("2020-01-01T00:00:00.000Z");
+      await save({ publishedAt: null });
+      expect(stored()).toBeNull();
+      await save({ status: "PUBLISHED", publishedAt: null });
+      const today = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Los_Angeles" });
+      expect(stored()!.toISOString().slice(0, 10)).toBe(today);
+    });
+
+    it("refuses days that don't exist, with a message for the field", async () => {
+      const r = await save({ publishedAt: "2026-02-31" });
+      expect(!r.ok && r.errors.publishedAt).toMatch(/real date/);
+      expect(stored()).toBeNull();
+    });
+  });
+
   it("stores ordered, de-duplicated writer links and coerced custom values", async () => {
     const r = await saveArticle({ title: "New", writerIds: ["w2", "w1", "w2"], customValues: { custom_rating: "4", bogus: 1 } });
     expect(r.ok).toBe(true);

@@ -29,6 +29,8 @@ export type ArticleRecord = {
   title: string;
   subtitle: string;
   publishedAt: string | null;
+  /** Is the date shown to readers? Missing (so hidden) in older exports. */
+  showDate?: boolean;
   createdAt: string;
   updatedAt: string;
   edition: { id: string; slug: string; label: string } | null;

@@ -83,7 +83,8 @@ TABLES = {
         ("id", "id", "TEXT PRIMARY KEY"), ("status", "status", "TEXT NOT NULL"),
         ("title", "title", "TEXT"), ("subtitle", "subtitle", "TEXT"),
         ("slug", "slug", "TEXT"), ("path", "path", "TEXT"),
-        ("published_at", "publishedAt", "TEXT"), ("created_at", "createdAt", "TEXT"),
+        ("published_at", "publishedAt", "TEXT"), ("show_date", "showDate", "INTEGER"),
+        ("created_at", "createdAt", "TEXT"),
         ("updated_at", "updatedAt", "TEXT"),
         ("edition_id", "editionId", "TEXT REFERENCES editions(id)"),
         ("image_id", "imageId", "TEXT REFERENCES images(id)"),
@@ -369,6 +370,8 @@ class Archive:
             title=raw.get("title") or "Untitled",
             # Anything not clearly published counts as a draft, so nothing leaks.
             status="PUBLISHED" if raw.get("status") == "PUBLISHED" else "DRAFT",
+            # The paper chooses whether readers see the date. Older archives don't say, so it's hidden.
+            showDate=raw.get("showDate") is True,
             editionId=self.remember("editions", raw.get("edition")),
             imageId=self.remember("images", raw.get("image")),
             bodyHtml=body.get("html"), bodyText=body.get("text"),
@@ -728,10 +731,13 @@ class Website:
     def cards(self, articles, page):
         return '<div class="cards">' + "\n".join(self.card(a, page) for a in articles) + "</div>"
 
+    def shown_date(self, article):
+        return human_date(article["publishedAt"]) if article["showDate"] else ""
+
     def headline_list(self, articles, page):
         items = []
         for a in articles:
-            details = " · ".join(x for x in (self.byline(a, page), human_date(a["publishedAt"])) if x)
+            details = " · ".join(x for x in (self.byline(a, page), self.shown_date(a)) if x)
             items.append(f'<li>{self.link(a["id"], a["title"], page)} <span class="meta">{details}</span></li>')
         return "<ul>" + "\n".join(items) + "</ul>"
 
@@ -847,7 +853,7 @@ class Website:
         return f'<p class="label">{" · ".join(links)}</p>' if links else ""
 
     def byline_block(self, article, page):
-        parts = [x for x in (self.byline(article, page), human_date(article["publishedAt"])) if x]
+        parts = [x for x in (self.byline(article, page), self.shown_date(article)) if x]
         return f'<p class="meta">{" · ".join(parts)}</p>' if parts else ""
 
     def edition_block(self, article, page):

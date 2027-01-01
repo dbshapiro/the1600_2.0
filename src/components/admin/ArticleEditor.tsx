@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import type { JSONContent } from "@tiptap/core";
 import { saveArticleAction, deleteArticleAction } from "@/app/admin/(panel)/articles/actions";
 import type { WriterOption } from "@/app/admin/(panel)/writers/actions";
@@ -30,6 +30,9 @@ export type EditorArticle = {
   subtitle: string;
   slug: string;
   status: "DRAFT" | "PUBLISHED";
+  /** Publication day, "YYYY-MM-DD" */
+  publishedAt: string | null;
+  showDate: boolean;
   editionId: string | null;
   image: UploadedMedia | null;
   imageCaption: string;
@@ -82,6 +85,7 @@ export function ArticleEditor({
   const [showEmbed, setShowEmbed] = useState(false);
   const [pending, start] = useTransition();
   const isNew = !initial.id;
+  const dateRef = useRef<HTMLInputElement>(null);
 
   // Warn before closing/reloading the tab with unsaved edits.
   useEffect(() => {
@@ -111,6 +115,12 @@ export function ArticleEditor({
   const embedVisible = isGames || !!a.embedHtml.trim() || showEmbed;
 
   function save(status: "DRAFT" | "PUBLISHED") {
+    // A half-typed date reads as blank, so catch it here instead of losing it.
+    if (dateRef.current?.validity.badInput) {
+      setErrors({ publishedAt: "Finish typing the date, or clear it" });
+      setMsg({ ok: false, text: "Please fix the publication date." });
+      return;
+    }
     start(async () => {
       setMsg(null);
       const r = await saveArticleAction({
@@ -119,6 +129,8 @@ export function ArticleEditor({
         subtitle: a.subtitle,
         slug: a.slug,
         status,
+        publishedAt: a.publishedAt,
+        showDate: a.showDate,
         editionId: a.editionId,
         imageId: a.image?.id ?? null,
         imageCaption: a.imageCaption,
@@ -137,7 +149,7 @@ export function ArticleEditor({
       }
       setErrors({});
       setDirty(false);
-      setA((prev) => ({ ...prev, id: r.article.id, slug: r.article.slug, status: r.article.status }));
+      setA((prev) => ({ ...prev, id: r.article.id, slug: r.article.slug, status: r.article.status, publishedAt: r.article.publishedAt }));
       setSlugTouched(true);
       const verb =
         status === "PUBLISHED" ? (a.status === "PUBLISHED" ? "Saved." : "Published!") : a.status === "PUBLISHED" ? "Unpublished — now a draft." : "Draft saved.";
@@ -325,6 +337,30 @@ export function ArticleEditor({
             <p className="text-xs text-neutral-500">
               <span className="text-red-600">*</span> fields are required to publish; drafts can be saved without them.
             </p>
+          </div>
+
+          <div className={`${card} space-y-2 p-4`}>
+            <label htmlFor="publishedAt" className="block text-sm font-medium">
+              Publication date
+            </label>
+            <input
+              ref={dateRef}
+              id="publishedAt"
+              type="date"
+              value={a.publishedAt ?? ""}
+              onChange={(e) => set("publishedAt", e.target.value || null)}
+              className={`${inputCls} ${errors.publishedAt ? "border-red-400" : ""}`}
+            />
+            {errors.publishedAt && <p className="text-sm text-red-600">{errors.publishedAt}</p>}
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={a.showDate} onChange={(e) => set("showDate", e.target.checked)} />
+              Show the date on the article
+            </label>
+            <p className="text-xs text-neutral-500">
+              {published ? "If you clear it, today's date is used. " : "Leave it blank to use the day it's published. "}
+              Even when hidden, the date sets the order: within an edition, newest comes first.
+            </p>
+            <p className="text-xs text-neutral-500">A future date doesn&apos;t schedule or hide the article. It goes live as soon as you publish.</p>
           </div>
 
           <div className={`${card} p-4`}>

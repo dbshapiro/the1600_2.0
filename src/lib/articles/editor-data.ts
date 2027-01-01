@@ -2,6 +2,7 @@ import "server-only";
 import type { JSONContent } from "@tiptap/core";
 import { db } from "../db";
 import { getFieldDefinitions } from "../queries";
+import { dayOf } from "./dates";
 import { categoryOptions } from "./options";
 import type { EditorArticle } from "@/components/admin/ArticleEditor";
 
@@ -36,6 +37,8 @@ export const emptyEditorArticle: EditorArticle = {
   subtitle: "",
   slug: "",
   status: "DRAFT",
+  publishedAt: null,
+  showDate: false,
   editionId: null,
   image: null,
   imageCaption: "",
@@ -79,6 +82,8 @@ export async function loadEditorArticle(id: string): Promise<EditorArticle | nul
     subtitle: a.subtitle,
     slug: a.slug,
     status: a.status,
+    publishedAt: dayOf(a.publishedAt),
+    showDate: a.showDate,
     editionId: a.editionId,
     image: a.image ? { id: a.image.id, url: a.image.url, width: a.image.width, height: a.image.height, alt: a.image.alt } : null,
     imageCaption: a.imageCaption,

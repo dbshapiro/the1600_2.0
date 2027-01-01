@@ -37,7 +37,7 @@ def image(number, exists=True):
 def article(number, slug, title, **changes):
     rich = {"html": f"<p>Text of {slug}</p>", "text": f"Text of {slug}", "doc": None}
     base = {"id": f"a{number}", "slug": slug, "path": f"/fall-2026/article/{slug}", "status": "PUBLISHED",
-            "title": title, "subtitle": "", "publishedAt": "2026-10-01T00:00:00.000Z",
+            "title": title, "subtitle": "", "publishedAt": "2026-10-01T00:00:00.000Z", "showDate": True,
             "createdAt": "2026-09-01T00:00:00.000Z", "updatedAt": None, "edition": FALL,
             "categories": [NEWS], "writers": [SAM], "image": None, "imageCaption": "", "imageAttribution": "",
             "body": rich, "citations": {"html": "", "text": "", "doc": None}, "embedHtml": "", "customFields": []}
@@ -164,6 +164,21 @@ class RebuildTest(unittest.TestCase):
         self.assertEqual(places, sorted(places))
         self.assertNotIn("HUSH", page)
         self.assertIn("[Photo not in the archive]", self.read("winter-2025/article/no-photo/index.html"))
+
+    def test_date_is_shown_only_when_the_paper_chose_to(self):
+        older = article(7, "older", "Older export", path="/article/older")
+        del older["showDate"]  # exports made before the setting existed
+        hidden = article(6, "hidden", "Hidden date", path="/article/hidden", showDate=False)
+        for a in (older, hidden):
+            (self.archive / f"data/articles/fall-2026/{a['slug']}.json").write_text(json.dumps(a))
+        self.rebuild()
+        for slug in ("hidden", "older"):
+            page = self.read(f"article/{slug}/index.html")
+            self.assertNotIn("October 1, 2026", page)
+            self.assertNotIn(" · ", page.split("<main>")[1].split("</main>")[0])
+        self.assertEqual(self.query("SELECT slug, show_date, published_at FROM articles WHERE id IN ('a1','a6','a7') ORDER BY id"),
+                         [("hooked", 1, "2026-10-01T00:00:00.000Z"), ("hidden", 0, "2026-10-01T00:00:00.000Z"),
+                          ("older", 0, "2026-10-01T00:00:00.000Z")])
 
     def test_untrusted_code_is_not_live(self):
         self.rebuild()

@@ -75,7 +75,7 @@ and photos its articles use. `scope.type` in the manifest says which it is:
   "id": "cmw…", "slug": "hooked", "path": "/fall-2026/article/hooked",
   "status": "PUBLISHED",
   "title": "Hooked", "subtitle": "",
-  "publishedAt": "2026-…Z", "createdAt": "…", "updatedAt": "…",
+  "publishedAt": "2026-…Z", "showDate": false, "createdAt": "…", "updatedAt": "…",
   "edition": { "id": "…", "slug": "fall-2026", "label": "Fall 2026" },
   "categories": [ { "id": "…", "slug": "opinion", "name": "Opinion", "type": "STANDARD" } ],
   "writers": [ { "id": "…", "slug": "jane-doe", "name": "Jane Doe" } ],
@@ -92,6 +92,10 @@ and photos its articles use. `scope.type` in the manifest says which it is:
 - `path` is where the article lived on the site: `/<edition>/article/<slug>`,
   `/<edition>/game/<slug>`, or without the edition part if it has none.
 - `edition`, `image` and `publishedAt` can be `null`. `image.file` is `null` if the photo file was missing.
+- `publishedAt` is the publication date. Its day, read in UTC, is the day the paper chose or
+  published on; the time of day only breaks ties in the order (newest first). A draft can have one too.
+- `showDate` says whether readers saw that date on the article. Most articles hide it, and a public
+  website should follow it. If it's missing (older exports), treat it as `false`.
 - The **first** category is the main one. Writers are in byline order.
 - Rich text comes three ways. `html` is what to use for a new website. `text` is
   plain. `doc` is the CMS editor's own format (Tiptap/ProseMirror JSON), used by the restore script.

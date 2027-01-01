@@ -10,6 +10,7 @@ import { CategoryLabel } from "@/components/site/CategoryLabel";
 import { CustomFieldValue, isEmptyCustomValue, isEmptyHtml } from "@/components/site/CustomFieldValue";
 import { GameEmbed } from "@/components/site/GameEmbed";
 import { MediaImage } from "@/components/site/MediaImage";
+import { dayOf } from "@/lib/articles/dates";
 import { editionTitle, formatDate } from "@/components/site/articles";
 import { articlePathFor } from "@/lib/urls";
 
@@ -54,7 +55,7 @@ export async function articleMetadata(slug: string, editionSlug: string | null):
       title: a.title,
       description,
       images,
-      publishedTime: a.publishedAt?.toISOString(),
+      publishedTime: (a.showDate && dayOf(a.publishedAt)) || undefined,
       authors: a.writers.map((w) => w.writer.name),
     },
     twitter: { card: a.image ? "summary_large_image" : "summary", title: a.title, description },
@@ -74,6 +75,7 @@ export async function ArticlePage({ slug, editionSlug, requestedPath }: { slug: 
   const shown = new Map(fields.map((f) => [f.key, f.showOnArticlePage]));
   const isShown = (key: string) => shown.get(key) ?? true;
   const custom = (article.customValues ?? {}) as Record<string, unknown>;
+  const date = article.showDate ? dayOf(article.publishedAt) : null;
 
   // Custom IMAGE fields store a Media id; load them all in one query.
   const mediaIds = fields
@@ -128,16 +130,12 @@ export async function ArticlePage({ slug, editionSlug, requestedPath }: { slug: 
           node = <p className={`${col} mt-4 font-body text-xl leading-snug text-muted sm:text-2xl`}>{article.subtitle}</p>;
         break;
       case "writers":
-        if (article.writers.length)
+        if (article.writers.length || date)
           node = (
             <p className={`${col} mt-6 font-ui text-sm text-muted`}>
               <Byline writers={article.writers} />
-              {article.publishedAt && (
-                <>
-                  <span aria-hidden> · </span>
-                  <time dateTime={article.publishedAt.toISOString()}>{formatDate(article.publishedAt)}</time>
-                </>
-              )}
+              {article.writers.length > 0 && date && <span aria-hidden> · </span>}
+              {date && <time dateTime={date}>{formatDate(date)}</time>}
             </p>
           );
         break;

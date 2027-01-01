@@ -312,6 +312,7 @@ async function loadRows(tx: Prisma.TransactionClient, d: Data, ctx: { fresh: boo
         embedHtml: a.embedHtml,
         customValues: Object.fromEntries(a.customFields.map((f) => [f.key, f.type === "IMAGE" ? image(f.value) : f.value])) as Prisma.InputJsonValue,
         publishedAt: a.publishedAt,
+        showDate: a.showDate === true, // older exports don't have it
         createdAt: a.createdAt,
         updatedAt: a.updatedAt,
         writers: { create: a.writers.flatMap((w, position) => (writerIds.has(w.id) ? [{ writerId: writerIds.get(w.id)!, position }] : [])) },

@@ -1,0 +1,1 @@
+ALTER TABLE "Article" ADD COLUMN     "showDate" BOOLEAN NOT NULL DEFAULT false;

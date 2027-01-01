@@ -14,6 +14,7 @@ import { z } from "zod";
 import type { FieldType } from "../../generated/prisma/enums";
 import { isDocEmpty } from "../richtext";
 import { slugify } from "../slug";
+import { isPublicationDay } from "./dates";
 
 /** Minimal shape of a FieldDefinition row needed for validation. */
 export type FieldDef = {
@@ -43,6 +44,10 @@ export const articleInputSchema = z.object({
   /** Blank/omitted → derived from title (on create) or kept (on update). */
   slug: z.string().max(120).optional(),
   status: z.enum(["DRAFT", "PUBLISHED"]).optional(),
+  /** Publication day, "YYYY-MM-DD". null = none yet: filled in when the article is published. */
+  publishedAt: z.string().refine(isPublicationDay, "Use a real date, from 1900 to the end of next year").nullable().optional(),
+  /** Show that day next to the byline? */
+  showDate: z.boolean().optional(),
   editionId: id.nullable().optional(),
   imageId: id.nullable().optional(),
   imageCaption: z.string().max(5000).optional(),

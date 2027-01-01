@@ -2,6 +2,7 @@ import "server-only";
 import { Prisma } from "../../generated/prisma/client";
 import { db } from "../db";
 import { slugify, uniqueSlug } from "../slug";
+import { dayOf, schoolNow } from "./dates";
 import { slugTakenInEdition } from "./slugs";
 import {
   articleInputSchema,
@@ -17,7 +18,7 @@ import {
 export type { ArticleInput } from "./validate";
 
 export type SaveArticleResult =
-  | { ok: true; article: { id: string; slug: string; status: "DRAFT" | "PUBLISHED" }; created: boolean }
+  | { ok: true; article: { id: string; slug: string; status: "DRAFT" | "PUBLISHED"; publishedAt: string | null }; created: boolean }
   | { ok: false; message: string; errors: FieldErrors };
 
 /**
@@ -30,8 +31,9 @@ export type SaveArticleResult =
  *   Without `input.id` → create (status defaults to DRAFT).
  * - Slug: blank → from title on create / unchanged on update. Always made
  *   unique (a "-2", "-3"… suffix is added on collision).
- * - `publishedAt` is set the first time an article becomes PUBLISHED and is
- *   kept on unpublish/republish, so original publish dates survive.
+ * - `publishedAt` can be chosen ahead of time, even on a draft. If it's blank
+ *   when the article is PUBLISHED, it becomes today. It's kept on
+ *   unpublish/republish, so original publish dates survive.
  * - Required fields (FieldDefinition.required) are enforced only for
  *   PUBLISHED articles; title is always required.
  * - writerIds / categoryIds replace the article's links in the given order
@@ -118,8 +120,12 @@ export async function saveArticle(rawInput: unknown): Promise<SaveArticleResult>
     // already uses this slug gets a "-2" suffix.
     const slug = await uniqueSlug(wantedSlug, slugTakenInEdition(tx, merged.editionId, existing?.id));
 
-    const publishedAt =
-      merged.status === "PUBLISHED" && !existing?.publishedAt ? new Date() : (existing?.publishedAt ?? null);
+    let publishedAt = existing?.publishedAt ?? null;
+    // Only a different day replaces the stored date, so an ordinary save keeps its time of day.
+    if (input.publishedAt !== undefined && input.publishedAt !== dayOf(publishedAt)) {
+      publishedAt = input.publishedAt ? new Date(input.publishedAt) : null;
+    }
+    if (merged.status === "PUBLISHED") publishedAt ??= schoolNow();
 
     const data = {
       slug,
@@ -127,6 +133,7 @@ export async function saveArticle(rawInput: unknown): Promise<SaveArticleResult>
       subtitle: merged.subtitle,
       status: merged.status,
       publishedAt,
+      showDate: input.showDate ?? existing?.showDate ?? false,
       editionId: merged.editionId,
       imageId: merged.imageId,
       imageCaption: merged.imageCaption,
@@ -161,7 +168,7 @@ export async function saveArticle(rawInput: unknown): Promise<SaveArticleResult>
     return {
       ok: true as const,
       created: !existing,
-      article: { id: article.id, slug: article.slug, status: article.status },
+      article: { id: article.id, slug: article.slug, status: article.status, publishedAt: dayOf(article.publishedAt) },
     };
   });
 }

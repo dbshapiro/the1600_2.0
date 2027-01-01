@@ -38,6 +38,7 @@ export function toRecord(
     title: a.title,
     subtitle: a.subtitle,
     publishedAt: a.publishedAt?.toISOString() ?? null,
+    showDate: a.showDate,
     createdAt: a.createdAt.toISOString(),
     updatedAt: a.updatedAt.toISOString(),
     edition: a.edition && { id: a.edition.id, slug: a.edition.slug, label: a.edition.label },

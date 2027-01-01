@@ -4,12 +4,13 @@ import path from "path";
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/db", () => ({ db: {} })); // these tests never touch a database
 
+import type { PrismaClient } from "@/generated/prisma/client";
 import type { ArticleWithRelations } from "@/lib/queries";
 import { textToDoc } from "@/lib/richtext";
 import { archivePathFor, uploadUrlsIn } from "./uploads";
 import { articleToPdf } from "./pdf";
 import { richText, toRecord } from "./record";
-import { inside, openArchive } from "./restore";
+import { inside, openArchive, restoreArchive } from "./restore";
 import { articleToRtf, rtfEscape } from "./rtf";
 import { articleToText, docToPlainText } from "./text";
 import type { RenderContext } from "./types";
@@ -35,6 +36,18 @@ describe("readable formats", () => {
     expect(text).not.toContain("private");
     expect(await articleToRtf(record, ctx)).not.toContain("private");
     expect(record.customFields[0].value).toBe("private"); // still in the JSON
+  });
+
+  it("prints the date only when the article shows it", async () => {
+    const mupdf = await import("mupdf");
+    for (const showDate of [true, false]) {
+      const r = toRecord({ ...article, status: "PUBLISHED", publishedAt: when, showDate }, fields, new Map(), () => null);
+      expect([r.publishedAt, r.showDate]).toEqual([when.toISOString(), showDate]); // the JSON always says both
+      const pdf = mupdf.Document.openDocument(await articleToPdf(r, ctx), "application/pdf");
+      for (const text of [articleToText(r, ctx), await articleToRtf(r, ctx), pdf.loadPage(0).toStructuredText("").asText()]) {
+        expect(text.includes("Published March 4, 2026")).toBe(showDate);
+      }
+    }
   });
 
   it("keeps lists, quotes and links readable as plain text", () => {
@@ -93,6 +106,28 @@ describe("opening an archive", () => {
   it("refuses unknown folders and newer versions", async () => {
     await expect(openArchive(await make({ format: "other" }))).rejects.toThrow(/isn't an export/);
     await expect(openArchive(await make({ format: "the-1600-archive", formatVersion: 99 }))).rejects.toThrow(/newer version/);
+  });
+});
+
+describe("restoring an article", () => {
+  /** Restores one article into a pretend empty database; returns the row it would create. */
+  async function restored(changes: object) {
+    const file = path.join(await mkdtemp(path.join(os.tmpdir(), "export-test-")), "a.json");
+    const lists = { editions: [], categories: [], writers: [], images: [], fields: [], files: [] };
+    await writeFile(file, JSON.stringify({ format: "the-1600-article", formatVersion: 1, exportedAt: when, ...lists, site: null, article: { ...record, writers: [], ...changes } }));
+    const create = vi.fn();
+    const empty = { count: async () => 0, findMany: async () => [], findUnique: async () => null, findFirst: async () => null };
+    const tx = { article: { ...empty, create }, writer: empty, media: empty, theme: empty, font: empty, $executeRaw: async () => 0, $queryRaw: async () => [] };
+    const db = { ...tx, $transaction: (fn: (t: typeof tx) => unknown) => fn(tx) } as unknown as PrismaClient;
+    await restoreArchive(await openArchive(file), db, async (p) => p);
+    return create.mock.calls[0][0].data;
+  }
+
+  it("brings back the date and whether it's shown", async () => {
+    expect(await restored({ publishedAt: "2026-03-04T12:00:00.000Z", showDate: true })).toMatchObject({ publishedAt: "2026-03-04T12:00:00.000Z", showDate: true });
+  });
+  it("hides the date for exports made before the setting existed", async () => {
+    expect(await restored({ publishedAt: "2026-03-04T12:00:00.000Z", showDate: undefined })).toMatchObject({ publishedAt: "2026-03-04T12:00:00.000Z", showDate: false });
   });
 });
 

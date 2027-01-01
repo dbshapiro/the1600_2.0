@@ -24,6 +24,7 @@ function createClient() {
 const old = globalForPrisma.prisma;
 const reuse = old && globalForPrisma.prismaShape === shape;
 export const db = reuse ? old : createClient();
-if (old && !reuse) void old.$disconnect();
+// Don't $disconnect() the old client: pages still waiting on it would hang forever.
+// Its connection closes by itself once it's been unused for a few seconds.
 
 if (process.env.NODE_ENV !== "production") Object.assign(globalForPrisma, { prisma: db, prismaShape: shape });
